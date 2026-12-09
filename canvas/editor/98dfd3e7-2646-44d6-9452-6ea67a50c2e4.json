@@ -122,11 +122,15 @@
     "fourcolor-prototype-expedition-clear": {
       "x": 1370,
       "y": 2470
+    },
+    "fourcolor-lobby-layout-v2-runtime": {
+      "x": 1930,
+      "y": 96
     }
   },
   "viewport": {
     "x": -622.3272187631475,
-    "y": -418.9474400821165,
+    "y": -368.9474400821165,
     "zoom": 1.7411011265922482
   },
   "view": "canvas"

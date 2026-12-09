@@ -1,7 +1,7 @@
 System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__unresolved_3", "__unresolved_4", "__unresolved_5"], function (_export, _context) {
   "use strict";
 
-  var _reporterNs, _cclegacy, CHAPTERS, TRIAL_WAVES, isChapterId, RULES, SINGLE, SKILLS, bossVolleyOffsets, waveConfig, waveKillQuota, BLACK_RATIO, COLORS, applyBlueSlow, clamp, damage, enemyResistances, isBlack, newSlow, noBonuses, projectilePierceCount, tickSlow, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENT_MILESTONES, buildEffects, equip, learnTalent, newBuild, resetTalents, SAVE_VERSION, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, buyPermanent, buyTemporary, chapterUnlocked, clone, freshSave, newRun, playerBonuses, playerRatio, playerResistance, refreshPrice, shopOffer, SeededRandom, Game, _crd, VIEW_CENTER, ENTRY_MARGIN, PROJECTILE_MARGIN, LIVE_ENEMY_LIMIT, distanceSquared;
+  var _reporterNs, _cclegacy, CHAPTERS, TRIAL_WAVES, isChapterId, RULES, SINGLE, SKILLS, bossVolleyOffsets, waveConfig, waveKillQuota, BLACK_RATIO, COLORS, applyBlueSlow, clamp, damage, enemyResistances, isBlack, newSlow, noBonuses, projectilePierceCount, tickSlow, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENT_MILESTONES, buildEffects, equip, learnTalent, newBuild, resetTalents, SAVE_VERSION, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, buyPermanent, buyTemporary, chapterUnlocked, clone, freshSave, newRun, playerBonuses, playerColorPoints, playerRatio, playerResistance, refreshPrice, shopOffer, SeededRandom, Game, _crd, VIEW_CENTER, ENTRY_MARGIN, PROJECTILE_MARGIN, LIVE_ENEMY_LIMIT, distanceSquared;
 
   function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 
@@ -267,6 +267,10 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
     _reporterNs.report("playerBonuses", "./progression", _context.meta, extras);
   }
 
+  function _reportPossibleCrUseOfplayerColorPoints(extras) {
+    _reporterNs.report("playerColorPoints", "./progression", _context.meta, extras);
+  }
+
   function _reportPossibleCrUseOfplayerRatio(extras) {
     _reporterNs.report("playerRatio", "./progression", _context.meta, extras);
   }
@@ -341,6 +345,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
       freshSave = _unresolved_6.freshSave;
       newRun = _unresolved_6.newRun;
       playerBonuses = _unresolved_6.playerBonuses;
+      playerColorPoints = _unresolved_6.playerColorPoints;
       playerRatio = _unresolved_6.playerRatio;
       playerResistance = _unresolved_6.playerResistance;
       refreshPrice = _unresolved_6.refreshPrice;
@@ -499,6 +504,12 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           }), buildEffects) : buildEffects)(this.profile.build);
           this.initialSeed = seed;
           this.waveSeed = new SeededRandom(seed);
+        }
+
+        get colorPoints() {
+          return (_crd && playerColorPoints === void 0 ? (_reportPossibleCrUseOfplayerColorPoints({
+            error: Error()
+          }), playerColorPoints) : playerColorPoints)(this.profile, this.run, this.activeBuild.colorWeight);
         }
 
         get ratio() {
@@ -1065,7 +1076,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
           if (firing && this.attackClock <= 0 && target && distanceSquared(target, this.player) <= this.player.attackRange ** 2) {
             this.attackRequest = 0;
-            this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+            if (distanceSquared(target, this.player) > 0) this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
             this.player.recoil = 0.12;
             this.fire(this.player, target, true, (_crd && RULES === void 0 ? (_reportPossibleCrUseOfRULES({
               error: Error()
@@ -1361,10 +1372,13 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.cue(ally ? 'playerShot' : 'enemyShot');
           var dx = target.x - origin.x,
               dy = target.y - origin.y,
-              length = Math.hypot(dx, dy) || 1;
+              length = Math.hypot(dx, dy); // A point-blank overlap still fires down the aim direction, rather than freezing a piercing bolt at its origin.
+
+          var nx = length ? dx / length : Math.cos(this.player.facing),
+              ny = length ? dy / length : Math.sin(this.player.facing);
           this.addEffect({
-            x: origin.x + dx / length * 22,
-            y: origin.y + dy / length * 22,
+            x: origin.x + nx * 22,
+            y: origin.y + ny * 22,
             kind: 'shot',
             radius: ally ? 19 : 14,
             ratio,
@@ -1375,8 +1389,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             id: ++this.sequence,
             x: origin.x,
             y: origin.y,
-            vx: dx / length * speed,
-            vy: dy / length * speed,
+            vx: nx * speed,
+            vy: ny * speed,
             // Enemy bullets have no timer or travel limit. Cull them beyond the active world around the player.
             life: ally ? range / speed : Infinity,
             range: ally ? range : Infinity,

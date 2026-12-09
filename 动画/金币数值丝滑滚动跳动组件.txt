@@ -1,0 +1,157 @@
+这是一套专为 Cocos Creator 3.x (TypeScript) 设计的金币/数值丝滑滚动跳动组件（NumberRoller.ts）。
+它不仅能实现数值的丝滑插值递增（支持频繁连续吃金币时的无缝目标值叠加，不会因为连杀导致动画抽搐），还内置了“数值上涨时短暂亮金高亮 + 轻微放大弹跳”的视觉反馈，和前面的 GoldFlyManager 配合使用效果极佳。
+
+1. 通用数字滚动组件 (NumberRoller.ts)
+
+你可以直接挂载在左上角金币数字的 Label 节点上（同样适用于首页的“永久点”或结算面板的总分跳动）：
+import { _decorator, Component, Label, Color, Vec3, tween, math } from 'cc';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('NumberRoller')
+export class NumberRoller extends Component {
+    @property({ tooltip: '单次滚动的默认持续时间（秒）' })
+    public defaultDuration: number = 0.35;
+
+    @property({ tooltip: '数值增加时是否触发亮金色高亮闪烁' })
+    public highlightOnIncrease: boolean = true;
+
+    @property({ tooltip: '数值上涨时的高亮颜色（默认亮金色）' })
+    public increaseColor: Color = new Color(255, 226, 89, 255); // #FFE259
+
+    @property({ tooltip: '数值减少时的高亮颜色（默认珊瑚红，如商店消费）' })
+    public decreaseColor: Color = new Color(255, 92, 114, 255); // #FF5C72
+
+    private _label: Label = null!;
+    private _originColor: Color = new Color(255, 255, 255, 255);
+    private _currentDisplayValue: number = 0; // 当前屏幕正在显示的过渡数值
+    private _targetValue: number = 0;         // 最终目标数值
+    private _rollProxy = { val: 0 };          // 供 tween 驱动的代理对象
+    private _isScaling: boolean = false;
+
+    onLoad() {
+        this._label = this.getComponent(Label)!;
+        if (this._label) {
+            this._originColor = this._label.color.clone();
+        }
+    }
+
+    /**
+     * 立即设置初始值（不播放滚动动画，用于进局初始化或读档）
+     */
+    public setImmediate(value: number): void {
+        tween(this._rollProxy).stop();
+        this._currentDisplayValue = Math.round(value);
+        this._targetValue = this._currentDisplayValue;
+        this._rollProxy.val = this._currentDisplayValue;
+        this.updateLabelText(this._currentDisplayValue);
+        if (this._label) {
+            this._label.color = this._originColor;
+        }
+    }
+
+    /**
+     * 平滑滚动到新的目标数值（支持高频连续调用，自动无缝衔接新目标）
+     * @param newTargetValue 新的目标总数值（如从 100 变成 150，直接传 150）
+     * @param duration 可选自定义滚动时长
+     */
+    public rollTo(newTargetValue: number, duration?: number): void {
+        const target = Math.round(newTargetValue);
+        if (target === this._targetValue) return;
+
+        const isIncrease = target > this._targetValue;
+        this._targetValue = target;
+
+        // 停止上一段未完成的插值，从当前屏幕显示的数字无缝起步
+        tween(this._rollProxy).stop();
+        this._rollProxy.val = this._currentDisplayValue;
+
+        const rollTime = duration ?? this.defaultDuration;
+
+        // 触发高亮颜色与微弱缩放脉冲
+        if (this.highlightOnIncrease && this._label) {
+            this._label.color = isIncrease ? this.increaseColor : this.decreaseColor;
+            this.playBumpScale();
+        }
+
+        tween(this._rollProxy)
+            .to(rollTime, { val: this._targetValue }, {
+                easing: 'cubicOut', // 前快后慢，收尾顺滑
+                onUpdate: () => {
+                    const rounded = Math.round(this._rollProxy.val);
+                    if (rounded !== this._currentDisplayValue) {
+                        this._currentDisplayValue = rounded;
+                        this.updateLabelText(this._currentDisplayValue);
+                    }
+                }
+            })
+            .call(() => {
+                // 确保最终值 100% 精确对齐，并恢复原始文字颜色
+                this._currentDisplayValue = this._targetValue;
+                this.updateLabelText(this._currentDisplayValue);
+                if (this._label) {
+                    this._label.color = this._originColor;
+                }
+            })
+            .start();
+    }
+
+    /** 轻微 Q 弹缩放反馈 */
+    private playBumpScale(): void {
+        if (this._isScaling) return;
+        this._isScaling = true;
+        tween(this.node)
+            .to(0.07, { scale: new Vec3(1.16, 1.16, 1) }, { easing: 'quadOut' })
+            .to(0.10, { scale: new Vec3(1.0, 1.0, 1) }, { easing: 'backOut' })
+            .call(() => {
+                this._isScaling = false;
+            })
+            .start();
+    }
+
+    /** 格式化文本显示（如千分位分隔，可按需修改） */
+    private updateLabelText(val: number): void {
+        if (!this._label) return;
+        // 如果不需要逗号分隔，直接改为 this._label.string = val.toString();
+        this._label.string = val.toLocaleString('en-US');
+    }
+}
+
+
+2. 与金币飞行特效 (GoldFlyManager) 的完美联动
+
+在你的战斗 UI 控制器（BattleHUD.ts）中，将 NumberRoller 绑定到左上角的金币文本节点上：
+import { _decorator, Component } from 'cc';
+import { NumberRoller } from '../ui/NumberRoller';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('BattleHUD')
+export class BattleHUD extends Component {
+    @property({ type: NumberRoller, tooltip: '左上角金币数字节点的 NumberRoller 组件' })
+    public goldRoller: NumberRoller = null!;
+
+    private _currentGold: number = 0;
+
+    /** 开局初始化金币 */
+    public initGold(startGold: number): void {
+        this._currentGold = startGold;
+        this.goldRoller?.setImmediate(startGold);
+    }
+
+    /**
+     * 增加或消耗金币时调用（配合 GoldFlyManager 的 onFirstArrive 回调）
+     */
+    public changeGold(delta: number): void {
+        this._currentGold = Math.max(0, this._currentGold + delta);
+        // 触发数字从当前值丝滑滚动到最新总值
+        this.goldRoller?.rollTo(this._currentGold);
+    }
+}
+
+
+3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
+请帮我接入金币数字丝滑滚动组件 `NumberRoller.ts`：
+1. 创建脚本 `assets/scripts/ui/NumberRoller.ts`（使用我提供的代码）。
+2. 在战斗界面左上角金币胶囊框的【金币数字 Label 节点】上挂载 `NumberRoller` 组件（同时也可挂载在首页右上角【永久点数字 Label 节点】上）。
+3. 在战局金币刷新逻辑中：开局初始化调用 `goldRoller.setImmediate(gold)`；每次吃金币（`GoldFlyManager` 的第一枚金币命中回调）或局内商店扣费时，调用 `goldRoller.rollTo(latestTotalGold)` 实现数字丝滑跳动与亮金高亮。

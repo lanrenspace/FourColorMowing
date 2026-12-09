@@ -3,24 +3,29 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
   var _reporterNs, _cclegacy, COLORS, normalize, resists, rgb, noBonuses, CHAPTERS, CHAPTER_IDS, CHAPTER_WAVES, TRIAL_WAVES, isChapterId, CHARMS, CHARM_IDS, EQUIPMENT, EQUIPMENT_IDS, TALENTS, TALENT_IDS, availableTalents, buildEffects, newBuild, RULES, priceAttribute, priceResistance, priceSkill, pricePermanentSkill, waveKillQuota, _crd, SAVE_VERSION, newChapterProgress, newProfile, newRun, clone, freshSave, chapterUnlocked, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, refreshPrice, integer, object;
 
-  function playerRatio(profile, run, equipmentWeight = (_crd && buildEffects === void 0 ? (_reportPossibleCrUseOfbuildEffects({
+  function playerColorPoints(profile, run, equipmentWeight = (_crd && buildEffects === void 0 ? (_reportPossibleCrUseOfbuildEffects({
     error: Error()
   }), buildEffects) : buildEffects)(profile.build).colorWeight) {
-    const weights = (_crd && rgb === void 0 ? (_reportPossibleCrUseOfrgb({
+    const points = (_crd && rgb === void 0 ? (_reportPossibleCrUseOfrgb({
       error: Error()
     }), rgb) : rgb)();
 
     for (const c of _crd && COLORS === void 0 ? (_reportPossibleCrUseOfCOLORS({
       error: Error()
-    }), COLORS) : COLORS) weights[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c]; // The selected starter color only applies while no source supplies a color point.
+    }), COLORS) : COLORS) points[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c];
 
+    return points;
+  }
+
+  function playerRatio(profile, run, equipmentWeight) {
+    const points = playerColorPoints(profile, run, equipmentWeight); // The selected starter color only applies while no source supplies a color point.
 
     if ((_crd && COLORS === void 0 ? (_reportPossibleCrUseOfCOLORS({
       error: Error()
-    }), COLORS) : COLORS).every(c => weights[c] === 0)) weights[profile.mainColor] = 1;
+    }), COLORS) : COLORS).every(c => points[c] === 0)) points[profile.mainColor] = 1;
     return (_crd && normalize === void 0 ? (_reportPossibleCrUseOfnormalize({
       error: Error()
-    }), normalize) : normalize)(weights);
+    }), normalize) : normalize)(points);
   }
 
   function playerBonuses(profile, run) {
@@ -459,6 +464,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
   }
 
   _export({
+    playerColorPoints: playerColorPoints,
     playerRatio: playerRatio,
     playerBonuses: playerBonuses,
     playerResistance: playerResistance,

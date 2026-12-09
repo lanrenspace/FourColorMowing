@@ -997,7 +997,7 @@
       ]
     },
     "cce:/internal/x/prerequisite-imports": {
-      "mTimestamp": 36829.4924,
+      "mTimestamp": 5051382.9804,
       "chunkId": "6d8fd2b0177941b032ddc0733af48a561fb60657",
       "imports": [
         {
@@ -2560,7 +2560,7 @@
     },
     "file:///E:/FourColorMowing/assets/scripts/core/progression.ts": {
       "mTimestamp": {
-        "mtime": 1796785013506.313,
+        "mtime": 1796807633683.9294,
         "uuid": "858beec5-dcda-49f5-9af0-320c8e778182"
       },
       "chunkId": "8f715834034e319ab731c87f572a61919b2a15b9",
@@ -2731,7 +2731,7 @@
     },
     "file:///E:/FourColorMowing/assets/scripts/core/simulation.ts": {
       "mTimestamp": {
-        "mtime": 1796785061921.0933,
+        "mtime": 1796807652594.834,
         "uuid": "505e3c56-58e2-4a51-9db1-a3c094144c78"
       },
       "chunkId": "c331c8e303462a4953986115e6907d830d801096",
@@ -2805,11 +2805,11 @@
           "loc": {
             "start": {
               "line": 5,
-              "column": 294
+              "column": 313
             },
             "end": {
               "line": 5,
-              "column": 309
+              "column": 328
             }
           }
         }
@@ -3037,7 +3037,7 @@
     },
     "file:///E:/FourColorMowing/assets/scripts/ui/GameView.ts": {
       "mTimestamp": {
-        "mtime": 1796785326546.532,
+        "mtime": 1796812203287.8452,
         "uuid": "19c0f6ba-6325-40b8-abf2-a8add8ab43ba"
       },
       "chunkId": "53e1fb78ca8e6125be521a90ade877d56a9c73f5",
@@ -3057,11 +3057,11 @@
           "loc": {
             "start": {
               "line": 1,
-              "column": 124
+              "column": 154
             },
             "end": {
               "line": 1,
-              "column": 128
+              "column": 158
             }
           }
         },
@@ -3141,11 +3141,11 @@
           "loc": {
             "start": {
               "line": 7,
-              "column": 92
+              "column": 105
             },
             "end": {
               "line": 7,
-              "column": 110
+              "column": 123
             }
           }
         },
@@ -3393,7 +3393,7 @@
     },
     "file:///E:/FourColorMowing/assets/scripts/core/controls.ts": {
       "mTimestamp": {
-        "mtime": 1796709029804.527,
+        "mtime": 1796809373165.9897,
         "uuid": "cf0c7c83-5825-4981-983f-0dd2f770a016"
       },
       "chunkId": "0fd02c8c04dc0e4bc52d09940cac778bb7391aa5",

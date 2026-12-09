@@ -1,0 +1,180 @@
+这是一套专为 Cocos Creator 3.x (TypeScript) 编写的通用弹窗果冻弹性入场与收起动画组件（PopupAnim.ts）。
+针对你游戏里（局内随机商店、系统设置、装备/符咒面板、暂停弹窗）的通用需求，脚本做了以下工程级细节处理：
+• 双层分离动画： 背景半透明黑色遮罩（maskNode）做丝滑渐显/渐隐，中间的主内容面板（contentNode）做 Q 弹的果冻放大弹出与快速收缩，层次分明。
+• 防连点锁与安全回调： 动画播放期间自动阻止重复触发，关闭动画播放完毕后自动隐藏节点（node.active = false）并执行自定义销毁或恢复游戏暂停的回调。
+• 兼容战局暂停（timeScale = 0）： Cocos 的 tween 默认使用系统真实 dt 驱动（不受游戏内逻辑暂停影响），即使局内打开随机商店时暂停了怪物刷新与子弹移动，弹窗依然能流畅播放果冻弹性动画。
+
+
+1. 通用弹窗果冻弹性动画组件 (PopupAnim.ts)
+
+你可以让 OhMyGame 直接将此组件挂载在所有弹窗预制体（如 ShopPopup.prefab、SettingsPopup.prefab）的根节点上：
+import {
+    _decorator,
+    Component,
+    Node,
+    UIOpacity,
+    Vec3,
+    tween
+} from 'cc';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('PopupAnim')
+export class PopupAnim extends Component {
+    @property({ type: Node, tooltip: '全屏半透明暗色背景遮罩节点（负责淡入淡出）' })
+    public maskNode: Node = null!;
+
+    @property({ type: Node, tooltip: '弹窗主体面板节点（负责果冻弹性缩放）' })
+    public contentNode: Node = null!;
+
+    @property({ tooltip: '是否在节点激活（onEnable）时自动播放入场动画' })
+    public playOnEnable: boolean = true;
+
+    @property({ tooltip: '入场动画总时长（秒）' })
+    public openDuration: number = 0.28;
+
+    @property({ tooltip: '退场动画总时长（秒）' })
+    public closeDuration: number = 0.16;
+
+    private _maskOpacity: UIOpacity | null = null;
+    private _contentOpacity: UIOpacity | null = null;
+    private _isAnimating: boolean = false;
+
+    onLoad() {
+        if (this.maskNode) {
+            this._maskOpacity = this.maskNode.getComponent(UIOpacity) || this.maskNode.addComponent(UIOpacity);
+        }
+        if (this.contentNode) {
+            this._contentOpacity = this.contentNode.getComponent(UIOpacity) || this.contentNode.addComponent(UIOpacity);
+        }
+    }
+
+    onEnable() {
+        if (this.playOnEnable) {
+            this.playOpen();
+        }
+    }
+
+    /**
+     * 播放果冻弹性入场动画
+     * @param onComplete 动画完成回调
+     */
+    public playOpen(onComplete?: () => void): void {
+        if (!this.contentNode) {
+            onComplete?.();
+            return;
+        }
+
+        this.stopAllTweens();
+        this._isAnimating = true;
+        this.node.active = true;
+
+        // 1. 遮罩层淡入（目标透明度 200，保留隐约可见底层战局的通透感）
+        if (this._maskOpacity) {
+            this._maskOpacity.opacity = 0;
+            tween(this._maskOpacity)
+                .to(this.openDuration * 0.8, { opacity: 200 }, { easing: 'quadOut' })
+                .start();
+        }
+
+        // 2. 主体面板三段式果冻弹性缩放：0.65 -> 1.06（过冲回弹） -> 1.0（稳定）
+        this.contentNode.setScale(0.65, 0.65, 1);
+        if (this._contentOpacity) {
+            this._contentOpacity.opacity = 0;
+            tween(this._contentOpacity)
+                .to(this.openDuration * 0.45, { opacity: 255 })
+                .start();
+        }
+
+        tween(this.contentNode)
+            .to(this.openDuration * 0.65, { scale: new Vec3(1.06, 1.06, 1) }, { easing: 'quadOut' })
+            .to(this.openDuration * 0.35, { scale: new Vec3(1.0, 1.0, 1) }, { easing: 'sineOut' })
+            .call(() => {
+                this._isAnimating = false;
+                onComplete?.();
+            })
+            .start();
+    }
+
+    /**
+     * 播放收起退场动画（动画结束后自动隐藏弹窗节点）
+     * @param onClosed 关闭完成后的回调（适合在此恢复战斗逻辑或销毁节点）
+     */
+    public playClose(onClosed?: () => void): void {
+        if (this._isAnimating) return;
+
+        if (!this.contentNode) {
+            this.node.active = false;
+            onClosed?.();
+            return;
+        }
+
+        this.stopAllTweens();
+        this._isAnimating = true;
+
+        // 1. 遮罩快速淡出
+        if (this._maskOpacity) {
+            tween(this._maskOpacity)
+                .to(this.closeDuration, { opacity: 0 }, { easing: 'quadIn' })
+                .start();
+        }
+
+        // 2. 主体面板轻微蓄力后快速缩小消失
+        if (this._contentOpacity) {
+            tween(this._contentOpacity)
+                .delay(this.closeDuration * 0.3)
+                .to(this.closeDuration * 0.7, { opacity: 0 })
+                .start();
+        }
+
+        tween(this.contentNode)
+            .to(this.closeDuration, { scale: new Vec3(0.75, 0.75, 1) }, { easing: 'backIn' })
+            .call(() => {
+                this._isAnimating = false;
+                this.node.active = false;
+                onClosed?.();
+            })
+            .start();
+    }
+
+    private stopAllTweens(): void {
+        if (this.contentNode) tween(this.contentNode).stop();
+        if (this._maskOpacity) tween(this._maskOpacity).stop();
+        if (this._contentOpacity) tween(this._contentOpacity).stop();
+    }
+}
+
+
+2. 在弹窗关闭按钮中的调用方式
+
+在你的随机商店或设置弹窗脚本中，点击右上角 ✕ 或底部【确认并返回】按钮时，直接调用 playClose() 即可：
+
+import { _decorator, Component } from 'cc';
+import { PopupAnim } from '../ui/PopupAnim';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('SettingsPopup')
+export class SettingsPopup extends Component {
+    @property({ type: PopupAnim })
+    public popupAnim: PopupAnim = null!;
+
+    /** 绑定到关闭按钮的点击事件 */
+    public onClickClose() {
+        this.popupAnim.playClose(() => {
+            // 动画播放完毕、弹窗完全收起后再执行后续逻辑（如恢复战斗暂停）
+            console.log('设置弹窗已关闭');
+        });
+    }
+}
+
+3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
+请帮我创建通用弹窗果冻弹性动画组件 `PopupAnim.ts`，并应用到所有弹窗界面：
+1. 创建脚本 `assets/scripts/ui/PopupAnim.ts`（使用我提供的代码）。
+2. 检查【局内随机商店弹窗】、【系统设置弹窗】、【装备与符咒弹窗】的预制体结构，确保每个弹窗根节点下包含：
+   - `Mask_Bg`：全屏暗色半透明遮罩节点（挂载 `BlockInputEvents` 防止点击穿透）；
+   - `Panel_Content`：居中对齐的弹窗主体框节点。
+3. 在这些弹窗根节点上挂载 `PopupAnim` 组件，分别绑定 `maskNode` 和 `contentNode`（保持 `playOnEnable = true`，这样每次 `node.active = true` 打开弹窗时会自动触发果冻弹出动画）。
+4. 将弹窗内所有关闭/返回按钮的点击事件改为调用 `popupAnim.playClose(() => { ... })`，确保收起动画播放完毕后再隐藏节点。
+
+

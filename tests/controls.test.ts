@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../assets/scripts/core/simulation';
 import { RULES } from '../assets/scripts/core/balance';
-import { combatLayout, containsCapsule, containsControl, joystickOrigin, killFillRange, makeCombatViewport, movementArea, rectsOverlap } from '../assets/scripts/core/controls';
+import { combatLayout, containsCapsule, containsControl, joystickOrigin, killFillRange, lobbyLayout, makeCombatViewport, movementArea, rectsOverlap } from '../assets/scripts/core/controls';
 
 function tick(game:Game,seconds:number):void { for(let i=0;i<Math.round(seconds/RULES.fixedStep);i++)game.advance(RULES.fixedStep); }
 function fixture():Game {
@@ -59,6 +59,26 @@ test('攻击控制为会话状态，不进入v4存档；恢复旧存档仍默认
   const save=game.getSave();assert.ok(!JSON.stringify(save).includes('autoAttack'));
   const restored=new Game(save);assert.equal(restored.autoAttack,true);
 });
+test('大厅侧栏留出中央晶核，右手远征入口遵守底部和侧边安全区',()=>{
+  for (const d of devices) {
+    const v = makeCombatViewport(d.width,d.height,Math.max(360,640*d.height/d.width),d.insets);
+    const l = lobbyLayout(v,34);
+    assert.ok(l.left >= v.left+v.safe.left && l.left+l.width <= 498);
+    assert.ok(l.right-l.width >= 798 && l.right <= v.right-v.safe.right);
+    assert.ok(l.bottom+26 >= v.bottom+v.safe.bottom);
+    assert.ok(l.titleY+34 <= v.top-v.safe.top);
+  }
+});
+test('大厅右上图标避开微信胶囊，出征栏不因胶囊移位',()=>{
+  const v = makeCombatViewport(896,414,360,{ right: 44 },{ x: 724,y: 16,width: 88,height: 40 });
+  const l = lobbyLayout(v,230);
+  assert.ok(v.menu);
+  assert.ok(l.help.y+l.help.height <= v.menu.y-14);
+  assert.equal(l.settings.y,l.help.y);
+  assert.ok(!rectsOverlap(l.settings,l.help));
+  assert.equal(l.right,lobbyLayout({...v,menu:undefined},230).right);
+});
+
 const devices = [
   {width:568,height:320,insets:{}}, {width:667,height:375,insets:{}},
   {width:736,height:414,insets:{}}, {width:844,height:390,insets:{left:44,right:0,bottom:21}},

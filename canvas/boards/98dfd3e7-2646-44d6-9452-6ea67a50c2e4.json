@@ -26,254 +26,263 @@
     {
       "id": "fourcolor-prototype-lobby",
       "type": "file",
-      "title": "原型 · 大厅",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/lobby.png"
-      }
+      },
+      "title": "原型 · 大厅",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-chapter-select",
       "type": "file",
-      "title": "原型 · 章节选择",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/chapter-select.png"
-      }
+      },
+      "title": "原型 · 章节选择",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-color-select",
       "type": "file",
-      "title": "原型 · 初始主色",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/color-select.png"
-      }
+      },
+      "title": "原型 · 初始主色",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-battle",
       "type": "file",
-      "title": "原型 · 战斗自动模式",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/battle.png"
-      }
+      },
+      "title": "原型 · 战斗自动模式",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-battle-manual",
       "type": "file",
-      "title": "原型 · 战斗手动模式",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/battle-manual.png"
-      }
+      },
+      "title": "原型 · 战斗手动模式",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-shop",
       "type": "file",
-      "title": "原型 · 局内商店",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/shop.png"
-      }
+      },
+      "title": "原型 · 局内商店",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-shop-sold",
       "type": "file",
-      "title": "原型 · 商店已购状态",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/shop-sold.png"
-      }
+      },
+      "title": "原型 · 商店已购状态",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-shop-poor",
       "type": "file",
-      "title": "原型 · 商店余额不足",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/shop-poor.png"
-      }
+      },
+      "title": "原型 · 商店余额不足",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-wave-unlocked",
       "type": "file",
-      "title": "原型 · 15 波里程碑",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/wave-unlocked.png"
-      }
+      },
+      "title": "原型 · 15 波里程碑",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-growth-core",
       "type": "file",
-      "title": "原型 · 永久晶核属性",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/growth-core.png"
-      }
+      },
+      "title": "原型 · 永久晶核属性",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-growth-skills",
       "type": "file",
-      "title": "原型 · 永久战技强化",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/growth-skills.png"
-      }
+      },
+      "title": "原型 · 永久战技强化",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-growth-guard",
       "type": "file",
-      "title": "原型 · 永久抗性",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/growth-guard.png"
-      }
+      },
+      "title": "原型 · 永久抗性",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-build-equipment",
       "type": "file",
-      "title": "原型 · 远征装备槽",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/build-equipment.png"
-      }
+      },
+      "title": "原型 · 远征装备槽",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-build-charms",
       "type": "file",
-      "title": "原型 · 远征符咒槽",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/build-charms.png"
-      }
+      },
+      "title": "原型 · 远征符咒槽",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-build-talents",
       "type": "file",
-      "title": "原型 · 八节点天赋",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/build-talents.png"
-      }
+      },
+      "title": "原型 · 八节点天赋",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-pause",
       "type": "file",
-      "title": "原型 · 暂停菜单",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/pause.png"
-      }
+      },
+      "title": "原型 · 暂停菜单",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-settings",
       "type": "file",
-      "title": "原型 · 声音与显示",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/settings.png"
-      }
+      },
+      "title": "原型 · 声音与显示",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-help",
       "type": "file",
-      "title": "原型 · 属性和玩法帮助",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/help.png"
-      }
+      },
+      "title": "原型 · 属性和玩法帮助",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-tutorial",
       "type": "file",
-      "title": "原型 · 引导 1：移动接敌",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/tutorial.png"
-      }
+      },
+      "title": "原型 · 引导 1：移动接敌",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-tutorial-2",
       "type": "file",
-      "title": "原型 · 引导 2：攻击模式",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/tutorial-2.png"
-      }
+      },
+      "title": "原型 · 引导 2：攻击模式",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-tutorial-3",
       "type": "file",
-      "title": "原型 · 引导 3：技能商店成长",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/tutorial-3.png"
-      }
+      },
+      "title": "原型 · 引导 3：技能商店成长",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-abandon",
       "type": "file",
-      "title": "原型 · 放弃试炼确认",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/abandon.png"
-      }
+      },
+      "title": "原型 · 放弃试炼确认",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-rebirth",
       "type": "file",
-      "title": "原型 · 转生确认",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/rebirth.png"
-      }
+      },
+      "title": "原型 · 转生确认",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-save-warning",
       "type": "file",
-      "title": "原型 · 备份恢复提示",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/save-warning.png"
-      }
+      },
+      "title": "原型 · 备份恢复提示",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-save-readonly",
       "type": "file",
-      "title": "原型 · 只读保护提示",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/save-readonly.png"
-      }
+      },
+      "title": "原型 · 只读保护提示",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-death",
       "type": "file",
-      "title": "原型 · 死亡结算",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/death.png"
-      }
+      },
+      "title": "原型 · 死亡结算",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-trial-clear",
       "type": "file",
-      "title": "原型 · 15 波试炼结算",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/trial-clear.png"
-      }
+      },
+      "title": "原型 · 15 波试炼结算",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
     },
     {
       "id": "fourcolor-prototype-expedition-clear",
       "type": "file",
-      "title": "原型 · 70 波远征结算",
-      "description": "横屏交互原型的评审截图，使用演示数据。",
       "data": {
         "path": "docs/design/ui-prototype/pages/expedition-clear.png"
-      }
+      },
+      "title": "原型 · 70 波远征结算",
+      "description": "横屏交互原型的评审截图，使用演示数据。"
+    },
+    {
+      "id": "fourcolor-lobby-layout-v2-runtime",
+      "type": "file",
+      "data": {
+        "path": "docs/design/ui-implemented/lobby-layout-v2.png"
+      },
+      "title": "正式界面 · 首页布局与全息晶核",
+      "description": "Cocos Creator 3.8.8 运行截图：章节在左、觉醒与构筑在右、右下继续远征；中央全息光幕是独立渲染的动态素材。"
     }
   ],
   "edges": [],

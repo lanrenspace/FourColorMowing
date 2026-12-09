@@ -65,7 +65,14 @@
             "resources\\art\\icons\\k.png",
             "resources\\art\\icons\\point.png",
             "resources\\art\\icons\\pulse.png",
-            "resources\\art\\icons\\r.png"
+            "resources\\art\\icons\\r.png",
+            "resources\\art\\icons\\system-frame.png",
+            "resources\\art\\icons\\system-help.png",
+            "resources\\art\\icons\\system-settings.png",
+            "resources\\art\\lobby-cone.png",
+            "resources\\art\\lobby-rings.png",
+            "resources\\art\\lobby-scan.png",
+            "resources\\art\\lobby-gate.jpg"
         ]
     }
 }

@@ -611,5 +611,117 @@
       ]
     },
     "versionCode": 1
+  },
+  "33de6449-2f5e-4258-a308-580399411515": {
+    "url": "db://assets/resources/art/icons/system-frame.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "e8722839-f5ea-43f8-b2b5-3891809bf609": {
+    "url": "db://assets/resources/art/icons/system-help.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "fa529b5f-26dd-4931-987a-6f2d30895ef7": {
+    "url": "db://assets/resources/art/icons/system-settings.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "33de6449-2f5e-4258-a308-580399411515@6c48a": {
+    "url": "db://assets/resources/art/icons/system-frame.png@6c48a",
+    "value": {
+      "depends": [
+        "33de6449-2f5e-4258-a308-580399411515"
+      ]
+    },
+    "versionCode": 1
+  },
+  "fa529b5f-26dd-4931-987a-6f2d30895ef7@6c48a": {
+    "url": "db://assets/resources/art/icons/system-settings.png@6c48a",
+    "value": {
+      "depends": [
+        "fa529b5f-26dd-4931-987a-6f2d30895ef7"
+      ]
+    },
+    "versionCode": 1
+  },
+  "e8722839-f5ea-43f8-b2b5-3891809bf609@6c48a": {
+    "url": "db://assets/resources/art/icons/system-help.png@6c48a",
+    "value": {
+      "depends": [
+        "e8722839-f5ea-43f8-b2b5-3891809bf609"
+      ]
+    },
+    "versionCode": 1
+  },
+  "d7a9bda9-8871-4b1f-a011-075b2ae44338": {
+    "url": "db://assets/resources/art/lobby-cone.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "420d47ab-07ee-4391-a63f-d3c58581ffda": {
+    "url": "db://assets/resources/art/lobby-rings.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "997ed3e9-66b4-4c06-ae64-ef9f837231d3": {
+    "url": "db://assets/resources/art/lobby-scan.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "420d47ab-07ee-4391-a63f-d3c58581ffda@6c48a": {
+    "url": "db://assets/resources/art/lobby-rings.png@6c48a",
+    "value": {
+      "depends": [
+        "420d47ab-07ee-4391-a63f-d3c58581ffda"
+      ]
+    },
+    "versionCode": 1
+  },
+  "997ed3e9-66b4-4c06-ae64-ef9f837231d3@6c48a": {
+    "url": "db://assets/resources/art/lobby-scan.png@6c48a",
+    "value": {
+      "depends": [
+        "997ed3e9-66b4-4c06-ae64-ef9f837231d3"
+      ]
+    },
+    "versionCode": 1
+  },
+  "d7a9bda9-8871-4b1f-a011-075b2ae44338@6c48a": {
+    "url": "db://assets/resources/art/lobby-cone.png@6c48a",
+    "value": {
+      "depends": [
+        "d7a9bda9-8871-4b1f-a011-075b2ae44338"
+      ]
+    },
+    "versionCode": 1
+  },
+  "f4e988c4-e565-415e-8cfe-c845cbc9fbaf": {
+    "url": "db://assets/resources/art/lobby-gate.jpg",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "f4e988c4-e565-415e-8cfe-c845cbc9fbaf@6c48a": {
+    "url": "db://assets/resources/art/lobby-gate.jpg@6c48a",
+    "value": {
+      "depends": [
+        "f4e988c4-e565-415e-8cfe-c845cbc9fbaf"
+      ]
+    },
+    "versionCode": 1
   }
 }

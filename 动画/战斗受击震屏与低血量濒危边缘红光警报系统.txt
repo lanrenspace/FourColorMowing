@@ -1,0 +1,212 @@
+这是一套专为 Cocos Creator 3.x (TypeScript) 编写的战斗受击震屏与低血量濒危边缘红光警报系统（BattleFeedbackManager.ts）。
+针对俯视角割草游戏的视觉体验，脚本做了以下细节优化：
+• 防镜头偏移的累加震屏： 很多新手写震屏直接改相机坐标，连续受击时会导致相机越震越偏。这里采用相对初始基准点的阻尼衰减偏移（支持配合摄像机跟随玩家时的实时原点动态更新），连续挨打也不会偏离中心。
+• 纯代码绘制全屏边缘红光暗角（Zero Art Asset）： 如果你手头暂时没有边缘暗角贴图，脚本内置了基于 Cocos Graphics 自动生成四周向内渐变的红色警报边框（也支持直接挂载自定义红色暗角 Sprite），在玩家血量低于 30% 时自动触发心跳节奏的呼吸闪烁。
+
+
+1. 受击震屏与低血量警报脚本 (BattleFeedbackManager.ts)
+
+你可以让 OhMyGame 直接创建此脚本并挂载在战斗场景的 Canvas 或 GameController 节点上：
+import {
+    _decorator,
+    Component,
+    Node,
+    Vec3,
+    UIOpacity,
+    Graphics,
+    Color,
+    UITransform,
+    tween,
+    math
+} from 'cc';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('BattleFeedbackManager')
+export class BattleFeedbackManager extends Component {
+    private static _instance: BattleFeedbackManager;
+    public static get instance(): BattleFeedbackManager {
+        return this._instance;
+    }
+
+    @property({ type: Node, tooltip: '需要震动的节点（推荐挂载战场容器 World_Root 或 Main Camera 节点，避免摇杆/按钮跟着乱晃）' })
+    public shakeTargetNode: Node = null!;
+
+    @property({ type: Node, tooltip: '全屏边缘红光警报节点（挂载 UIOpacity；若留空则自动用 Graphics 绘制红框警报）' })
+    public lowHpVignetteNode: Node = null!;
+
+    @property({ tooltip: '触发低血量警报的血量百分比阈值（默认 0.3 即 30%）' })
+    public lowHpThreshold: number = 0.3;
+
+    // 震屏状态变量
+    private _shakeTimer: number = 0;
+    private _shakeDuration: number = 0;
+    private _shakeIntensity: number = 0;
+    private _currentOffset: Vec3 = new Vec3();
+
+    // 低血量警报状态变量
+    private _vignetteOpacity: UIOpacity | null = null;
+    private _isLowHpActive: boolean = false;
+    private _pulseTime: number = 0;
+
+    onLoad() {
+        BattleFeedbackManager._instance = this;
+        this.initLowHpVignette();
+    }
+
+    onDestroy() {
+        if (BattleFeedbackManager._instance === this) {
+            BattleFeedbackManager._instance = null!;
+        }
+    }
+
+    /** 初始化边缘红光警报节点（支持自动绘制渐变边框，无需额外美术切图） */
+    private initLowHpVignette(): void {
+        if (!this.lowHpVignetteNode) {
+            // 自动在当前 Canvas 下创建一个全屏无阻挡的警报层
+            const autoNode = new Node('VFX_LowHpVignette');
+            autoNode.parent = this.node;
+            const uiTrans = autoNode.addComponent(UITransform);
+            const parentTrans = this.node.getComponent(UITransform);
+            const w = parentTrans ? parentTrans.width : 1334;
+            const h = parentTrans ? parentTrans.height : 750;
+            uiTrans.setContentSize(w, h);
+
+            // 使用 Graphics 绘制多层半透明红色边缘渐晕框
+            const g = autoNode.addComponent(Graphics);
+            const layers = 8;
+            const maxThickness = 48;
+            for (let i = 0; i < layers; i++) {
+                const ratio = 1 - i / layers;
+                const thickness = maxThickness * ratio;
+                const alpha = Math.round(35 * (1 - ratio));
+                g.strokeColor = new Color(255, 35, 65, alpha);
+                g.lineWidth = thickness;
+                g.rect(-w / 2 + thickness / 2, -h / 2 + thickness / 2, w - thickness, h - thickness);
+                g.stroke();
+            }
+
+            this.lowHpVignetteNode = autoNode;
+        }
+
+        this._vignetteOpacity = this.lowHpVignetteNode.getComponent(UIOpacity)
+            || this.lowHpVignetteNode.addComponent(UIOpacity);
+        this._vignetteOpacity.opacity = 0;
+        this.lowHpVignetteNode.active = false;
+    }
+
+    /**
+     * 触发屏幕微震（核心调用接口）
+     * @param intensity 震动幅度（像素，建议：普通受击 6~8，重击/冲锋撞击 14~18，Boss爆发 22）
+     * @param duration 震动持续时间（秒，建议 0.15 ~ 0.30）
+     */
+    public shakeScreen(intensity: number = 8, duration: number = 0.18): void {
+        if (!this.shakeTargetNode) return;
+
+        // 如果正在震动中，取更强的震幅与剩余时长，避免弱震覆盖强震
+        if (this._shakeTimer > 0) {
+            this._shakeIntensity = Math.max(this._shakeIntensity, intensity);
+            this._shakeDuration = Math.max(this._shakeTimer, duration);
+            this._shakeTimer = this._shakeDuration;
+        } else {
+            this._shakeIntensity = intensity;
+            this._shakeDuration = duration;
+            this._shakeTimer = duration;
+        }
+    }
+
+    /**
+     * 刷新玩家血量状态（每次玩家掉血或回血后调用）
+     * @param currentHp 当前血量
+     * @param maxHp 最大血量
+     */
+    public updatePlayerHpState(currentHp: number, maxHp: number): void {
+        const ratio = maxHp > 0 ? currentHp / maxHp : 0;
+        const shouldAlert = ratio > 0 && ratio <= this.lowHpThreshold;
+
+        if (shouldAlert && !this._isLowHpActive) {
+            this._isLowHpActive = true;
+            this._pulseTime = 0;
+            if (this.lowHpVignetteNode) {
+                this.lowHpVignetteNode.active = true;
+            }
+        } else if (!shouldAlert && this._isLowHpActive) {
+            this._isLowHpActive = false;
+            if (this._vignetteOpacity && this.lowHpVignetteNode) {
+                tween(this._vignetteOpacity)
+                    .to(0.25, { opacity: 0 })
+                    .call(() => {
+                        if (!this._isLowHpActive && this.lowHpVignetteNode) {
+                            this.lowHpVignetteNode.active = false;
+                        }
+                    })
+                    .start();
+            }
+        }
+    }
+
+    lateUpdate(dt: number) {
+        // 1. 处理屏幕震动（放在 lateUpdate 中执行，完美兼容摄像机每帧跟随玩家的逻辑）
+        if (this._shakeTimer > 0 && this.shakeTargetNode) {
+            // 先还原上一帧叠加的震动偏移，保证基准坐标绝对纯净
+            const pos = this.shakeTargetNode.position;
+            const baseX = pos.x - this._currentOffset.x;
+            const baseY = pos.y - this._currentOffset.y;
+
+            this._shakeTimer -= dt;
+            if (this._shakeTimer <= 0) {
+                // 震动结束，彻底归零偏移
+                this._currentOffset.set(0, 0, 0);
+                this.shakeTargetNode.setPosition(baseX, baseY, pos.z);
+            } else {
+                // 线性衰减震幅，收尾自然不生硬
+                const decay = this._shakeTimer / this._shakeDuration;
+                const currentAmp = this._shakeIntensity * decay;
+                const offsetX = math.randomRange(-currentAmp, currentAmp);
+                const offsetY = math.randomRange(-currentAmp, currentAmp);
+                this._currentOffset.set(offsetX, offsetY, 0);
+                this.shakeTargetNode.setPosition(baseX + offsetX, baseY + offsetY, pos.z);
+            }
+        }
+
+        // 2. 处理低血量边缘红光心跳呼吸闪烁
+        if (this._isLowHpActive && this._vignetteOpacity) {
+            this._pulseTime += dt * 5.5; // 控制心跳频率
+            // 在 85 ~ 230 透明度之间平滑波动
+            const wave = (Math.sin(this._pulseTime) + 1) * 0.5;
+            this._vignetteOpacity.opacity = Math.round(math.lerp(85, 230, wave));
+        }
+    }
+}
+
+
+2. 在玩家受击与回血中的调用示例
+import { BattleFeedbackManager } from '../vfx/BattleFeedbackManager';
+
+// 玩家受到伤害时：
+public onTakeDamage(damage: number, isHeavyHit: boolean = false) {
+    this.currentHp = Math.max(0, this.currentHp - damage);
+
+    // 1. 触发屏幕微震（普通弹道震 7px，冲锋怪撞击重击震 15px）
+    BattleFeedbackManager.instance?.shakeScreen(isHeavyHit ? 15 : 7, isHeavyHit ? 0.24 : 0.16);
+
+    // 2. 同步刷新低血量红光警报状态
+    BattleFeedbackManager.instance?.updatePlayerHpState(this.currentHp, this.maxHp);
+}
+
+// 玩家在随机商店购买回血后：
+public onHeal(amount: number) {
+    this.currentHp = Math.min(this.maxHp, this.currentHp + amount);
+    // 血量回升到 30% 以上时自动淡出红光警报
+    BattleFeedbackManager.instance?.updatePlayerHpState(this.currentHp, this.maxHp);
+}
+
+
+3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
+请帮我在战斗场景中接入【受击屏幕微震与低血量全屏边缘红光警报】系统：
+1. 创建脚本 `assets/scripts/vfx/BattleFeedbackManager.ts`（使用我提供的代码）。
+2. 在战斗场景 `Canvas`（或 `BattleController`）节点上挂载 `BattleFeedbackManager` 组件：
+   - 将 `shakeTargetNode` 绑定为战场根节点（如 `World_Root` 或 `Main Camera`，确保摇杆和技能按钮不会被震偏）；
+   - `lowHpVignetteNode` 可保持留空（脚本会自动用 `Graphics` 生成全屏多层渐变红框警报，不阻挡触摸点击）。
+3. 在玩家受击扣血逻辑中调用 `BattleFeedbackManager.instance.shakeScreen()`（普通受击幅度 7，冲锋怪撞击重击幅度 15），并在每次血量变化（受击/回血）后调用 `BattleFeedbackManager.instance.updatePlayerHpState(currentHp, maxHp)`。
+

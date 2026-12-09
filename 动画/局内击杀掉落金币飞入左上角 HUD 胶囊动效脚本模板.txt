@@ -1,0 +1,210 @@
+这是一套针对 Cocos Creator 3.x (TypeScript) 编写的局内击杀掉落金币飞入左上角 HUD 胶囊动效脚本模板。
+为了保证割草玩法下同屏击杀几十只怪时绝对不掉帧（Zero GC 零垃圾回收卡顿），这套代码内置了对象池（NodePool），并实现了极具打击感的三段式运动轨迹：
+1. 爆散弹出阶段（Pop）： 怪物死亡位置向外随机爆开一个小圆圈并轻微弹跳；
+2. 短暂悬停磁吸前摇（Hover）： 停顿约 0.12s 让玩家看清掉落；
+3. 二阶贝塞尔弧线高速吸入（Bezier Fly）： 沿着随机弯曲的弧线加速飞向左上角金币图标，命中瞬间触发顶栏金币图标 Q 弹受击缩放 + 数字跳动。
+
+1. 金币飞行特效管理器 (GoldFlyManager.ts)
+
+你可以直接让 OhMyGame 创建此脚本并挂载在战斗场景的 UI_Root（或专门的 VFX_Layer 特效层）节点上：
+import {
+    _decorator,
+    Component,
+    Node,
+    Prefab,
+    instantiate,
+    NodePool,
+    Vec3,
+    UITransform,
+    tween,
+    math
+} from 'cc';
+
+const { ccclass, property } = _decorator;
+
+@ccclass('GoldFlyManager')
+export class GoldFlyManager extends Component {
+    private static _instance: GoldFlyManager;
+    public static get instance(): GoldFlyManager {
+        return this._instance;
+    }
+
+    @property({ type: Prefab, tooltip: '单个小金币图标预制体（使用切图中的小金币Sprite）' })
+    public goldCoinPrefab: Prefab = null!;
+
+    @property({ type: Node, tooltip: '飞行的目标节点（左上角金币胶囊里的金币图标节点）' })
+    public targetGoldIcon: Node = null!;
+
+    @property({ type: Node, tooltip: '特效挂载容器层（建议放在UI最上层，确保不被其他UI遮挡）' })
+    public effectLayer: Node = null!;
+
+    private _coinPool: NodePool = new NodePool();
+    private _tempVec3: Vec3 = new Vec3();
+    private _isTargetBumping: boolean = false;
+
+    onLoad() {
+        GoldFlyManager._instance = this;
+        // 预先在对象池中初始化 30 个金币节点，避免战斗中首次爆金币卡顿
+        if (this.goldCoinPrefab) {
+            for (let i = 0; i < 30; i++) {
+                const coin = instantiate(this.goldCoinPrefab);
+                this._coinPool.put(coin);
+            }
+        }
+    }
+
+    onDestroy() {
+        this._coinPool.clear();
+        if (GoldFlyManager._instance === this) {
+            GoldFlyManager._instance = null!;
+        }
+    }
+
+    /**
+     * 触发金币爆出并飞入顶栏动画（核心对外调用接口）
+     * @param worldPos 怪物死亡时的世界坐标 (enemyNode.worldPosition)
+     * @param dropCount 视觉上飞出的金币数量（建议：小怪传 1~3，精英怪传 5~8，上限不超过12个防遮挡）
+     * @param onFirstArrive 第一枚金币到达顶栏时的回调（适合在此刻刷新UI金币数字）
+     */
+    public playGoldFly(worldPos: Vec3, dropCount: number = 3, onFirstArrive?: () => void): void {
+        if (!this.goldCoinPrefab || !this.targetGoldIcon || !this.effectLayer) {
+            console.warn('[GoldFlyManager] 请先在编辑器中绑定 goldCoinPrefab / targetGoldIcon / effectLayer');
+            onFirstArrive?.();
+            return;
+        }
+
+        const layerTransform = this.effectLayer.getComponent(UITransform);
+        if (!layerTransform) return;
+
+        // 1. 将怪物死亡的世界坐标转换到 effectLayer 局部坐标系下
+        const startLocalPos = layerTransform.convertToNodeSpaceAR(worldPos);
+
+        // 2. 将左上角目标金币图标的世界坐标转换到 effectLayer 局部坐标系下
+        const targetWorldPos = this.targetGoldIcon.worldPosition;
+        const endLocalPos = layerTransform.convertToNodeSpaceAR(targetWorldPos);
+
+        // 限制单次最大同屏视觉数量，兼顾爽感与性能
+        const visualCount = Math.min(Math.max(1, dropCount), 12);
+        let arrivedCount = 0;
+
+        for (let i = 0; i < visualCount; i++) {
+            const coinNode = this.getCoinNode();
+            coinNode.parent = this.effectLayer;
+            coinNode.setPosition(startLocalPos);
+            coinNode.setScale(0.3, 0.3, 1);
+
+            // 计算第一步：向四周随机爆散的落点（半径 35 ~ 85 像素）
+            const randomAngle = math.randomRange(0, Math.PI * 2);
+            const randomRadius = math.randomRange(35, 85);
+            const scatterPos = new Vec3(
+                startLocalPos.x + Math.cos(randomAngle) * randomRadius,
+                startLocalPos.y + Math.sin(randomAngle) * randomRadius,
+                0
+            );
+
+            // 计算第二步：二阶贝塞尔曲线的随机弯曲控制点（让每枚金币划出不同的优雅弧线）
+            const midX = (scatterPos.x + endLocalPos.x) * 0.5 + math.randomRange(-140, 140);
+            const midY = (scatterPos.y + endLocalPos.y) * 0.5 + math.randomRange(-100, 100);
+            const controlPos = new Vec3(midX, midY, 0);
+
+            // 错开每枚金币的飞行延迟，形成“连珠炮”吸入感
+            const flyDelay = 0.08 + i * 0.035;
+            const flyDuration = math.randomRange(0.36, 0.48);
+
+            // 执行三段式 Tween 动画
+            tween(coinNode)
+                // 阶段1：瞬间弹出放大
+                .to(0.14, { position: scatterPos, scale: new Vec3(1.05, 1.05, 1) }, { easing: 'backOut' })
+                // 阶段2：短暂停顿磁吸前摇
+                .delay(flyDelay)
+                // 阶段3：沿二阶贝塞尔弧线高速飞向左上角，同时逐渐缩小
+                .to(flyDuration, {}, {
+                    easing: 'quadIn',
+                    onUpdate: (target: Node, ratio: number) => {
+                        // 二阶贝塞尔插值公式: B(t) = (1-t)^2 * P0 + 2t(1-t) * P1 + t^2 * P2
+                        const oneMinusT = 1 - ratio;
+                        const x = oneMinusT * oneMinusT * scatterPos.x + 2 * ratio * oneMinusT * controlPos.x + ratio * ratio * endLocalPos.x;
+                        const y = oneMinusT * oneMinusT * scatterPos.y + 2 * ratio * oneMinusT * controlPos.y + ratio * ratio * endLocalPos.y;
+                        target.setPosition(x, y, 0);
+
+                        // 飞近终点时轻微缩小融入图标
+                        const s = math.lerp(1.05, 0.65, ratio);
+                        target.setScale(s, s, 1);
+                    }
+                })
+                .call(() => {
+                    // 回收金币节点到对象池
+                    this.recycleCoinNode(coinNode);
+
+                    // 触发顶栏金币图标 Q 弹受击反馈
+                    this.bumpTargetIcon();
+
+                    // 第一枚金币命中时触发外部回调（刷新数字、播放清脆吃金币音效）
+                    arrivedCount++;
+                    if (arrivedCount === 1 && onFirstArrive) {
+                        onFirstArrive();
+                    }
+                })
+                .start();
+        }
+    }
+
+    /** 顶栏金币图标被撞击时的 Q 弹放大反馈 */
+    private bumpTargetIcon(): void {
+        if (!this.targetGoldIcon || this._isTargetBumping) return;
+        this._isTargetBumping = true;
+
+        tween(this.targetGoldIcon)
+            .to(0.06, { scale: new Vec3(1.28, 1.28, 1) }, { easing: 'quadOut' })
+            .to(0.08, { scale: new Vec3(1.0, 1.0, 1) }, { easing: 'backOut' })
+            .call(() => {
+                this._isTargetBumping = false;
+            })
+            .start();
+    }
+
+    private getCoinNode(): Node {
+        if (this._coinPool.size() > 0) {
+            return this._coinPool.get()!;
+        }
+        return instantiate(this.goldCoinPrefab);
+    }
+
+    private recycleCoinNode(node: Node): void {
+        tween(node).stop();
+        this._coinPool.put(node);
+    }
+}
+
+
+2. 在怪物死亡时的调用示例
+
+在你的怪物死亡逻辑（如 EnemyController.ts 的 onDie() 方法）中，只需一行代码即可触发：
+import { GoldFlyManager } from '../vfx/GoldFlyManager';
+
+// 在怪物死亡方法中调用：
+public onDie(rewardGold: number) {
+    // 播放金币飞入动画（比如掉落 4 枚视觉金币）
+    GoldFlyManager.instance?.playGoldFly(this.node.worldPosition, 4, () => {
+        // 当第一枚金币飞入左上角胶囊的瞬间，更新实际金币数值并刷新顶栏 Label
+        BattleManager.instance.addGold(rewardGold);
+        // 可选：在这里播放一声清脆的吃金币音效
+        // AudioManager.instance.playSFX('coin_collect');
+    });
+
+    // 销毁或回收当前怪物节点
+    this.recycleEnemy();
+}
+
+
+3. 发给 OhMyGame Agent 的一键落地指令（直接复制）
+
+你可以直接把上面这段代码和下面的配置指令一起发给 OhMyGame：
+请帮我在战斗场景中接入【击杀怪物掉落金币飞入左上角胶囊】的动效系统：
+1. 创建脚本 `assets/scripts/vfx/GoldFlyManager.ts`（使用我提供的对象池+二阶贝塞尔弧线代码）。
+2. 使用切图素材中的【小金币图标】创建一个名为 `Item_FlyGold.prefab` 的预制体（尺寸设为 `28x28px`）。
+3. 在战斗界面 `Canvas` 下创建一个全屏无遮挡的顶层节点 `VFX_GoldLayer`，挂载 `GoldFlyManager` 组件，并将 `goldCoinPrefab` 绑定为 `Item_FlyGold.prefab`，`targetGoldIcon` 绑定为左上角金币胶囊框内的金币图标节点，`effectLayer` 绑定为 `VFX_GoldLayer` 自身。
+4. 在怪物死亡逻辑中调用 `GoldFlyManager.instance.playGoldFly(enemyWorldPos, dropVisualCount, callback)`，普通怪传 2~3 枚，精英怪传 6~8 枚，并在回调中刷新左上角金币数值。
+
+
+

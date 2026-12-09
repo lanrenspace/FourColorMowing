@@ -5,28 +5,33 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
   function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 
-  function playerRatio(profile, run, equipmentWeight) {
+  function playerColorPoints(profile, run, equipmentWeight) {
     if (equipmentWeight === void 0) {
       equipmentWeight = (_crd && buildEffects === void 0 ? (_reportPossibleCrUseOfbuildEffects({
         error: Error()
       }), buildEffects) : buildEffects)(profile.build).colorWeight;
     }
 
-    var weights = (_crd && rgb === void 0 ? (_reportPossibleCrUseOfrgb({
+    var points = (_crd && rgb === void 0 ? (_reportPossibleCrUseOfrgb({
       error: Error()
     }), rgb) : rgb)();
 
     for (var c of _crd && COLORS === void 0 ? (_reportPossibleCrUseOfCOLORS({
       error: Error()
-    }), COLORS) : COLORS) weights[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c]; // The selected starter color only applies while no source supplies a color point.
+    }), COLORS) : COLORS) points[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c];
 
+    return points;
+  }
+
+  function playerRatio(profile, run, equipmentWeight) {
+    var points = playerColorPoints(profile, run, equipmentWeight); // The selected starter color only applies while no source supplies a color point.
 
     if ((_crd && COLORS === void 0 ? (_reportPossibleCrUseOfCOLORS({
       error: Error()
-    }), COLORS) : COLORS).every(c => weights[c] === 0)) weights[profile.mainColor] = 1;
+    }), COLORS) : COLORS).every(c => points[c] === 0)) points[profile.mainColor] = 1;
     return (_crd && normalize === void 0 ? (_reportPossibleCrUseOfnormalize({
       error: Error()
-    }), normalize) : normalize)(weights);
+    }), normalize) : normalize)(points);
   }
 
   function playerBonuses(profile, run) {
@@ -465,6 +470,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
   }
 
   _export({
+    playerColorPoints: playerColorPoints,
     playerRatio: playerRatio,
     playerBonuses: playerBonuses,
     playerResistance: playerResistance,

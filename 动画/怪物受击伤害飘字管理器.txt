@@ -1,0 +1,204 @@
+这是一套专为 Cocos Creator 3.x (TypeScript) 编写的怪物受击伤害飘字管理器（DamageTextManager.ts）。
+针对割草游戏同屏高频触发伤害数字的特点，脚本做了以下核心优化：
+• 内置对象池（NodePool）与同屏上限保护： 预分配 60 个飘字节点，高频连射零卡顿。
+• 四色属性 + 暴击差异化视觉表现： 完美对齐你的红（#FF3B5C）、绿（#2EE68A）、蓝（#3B82F6）、黑化（#B388FF）四色体系；普通伤害做轻快垂直上浮，暴击/克制伤害触发“瞬间放大爆发 + 抛物线侧向弹跳 + 亮金高光前缀（如 ⚡245!）”的强打击感演出。
+
+1. 伤害飘字对象池脚本 (DamageTextManager.ts)
+import {
+    _decorator,
+    Component,
+    Node,
+    Prefab,
+    instantiate,
+    NodePool,
+    Label,
+    LabelOutline,
+    Color,
+    Vec3,
+    UITransform,
+    UIOpacity,
+    tween,
+    math
+} from 'cc';
+
+const { ccclass, property } = _decorator;
+
+/** 伤害属性颜色类型（对齐游戏四色机制） */
+export enum DamageElement {
+    NORMAL = 'NORMAL',       // 默认白金伤害
+    RED = 'RED',             // 红色属性伤害
+    GREEN = 'GREEN',         // 绿色属性伤害
+    BLUE = 'BLUE',           // 蓝色属性伤害
+    BLACKOUT = 'BLACKOUT',   // K/黑化专属伤害
+}
+
+/** 各属性对应的霓虹色值表 */
+const ELEMENT_COLORS: Record<DamageElement, Color> = {
+    [DamageElement.NORMAL]: new Color(245, 248, 255, 255),   // 纯白微青
+    [DamageElement.RED]: new Color(255, 75, 105, 255),       // 亮猩红 #FF4B69
+    [DamageElement.GREEN]: new Color(46, 230, 138, 255),     // 翡翠绿 #2EE68A
+    [DamageElement.BLUE]: new Color(77, 156, 255, 255),      // 钴蓝亮色 #4D9CFF
+    [DamageElement.BLACKOUT]: new Color(185, 130, 255, 255), // 暗紫亮边 #B982FF
+};
+
+@ccclass('DamageTextManager')
+export class DamageTextManager extends Component {
+    private static _instance: DamageTextManager;
+    public static get instance(): DamageTextManager {
+        return this._instance;
+    }
+
+    @property({ type: Prefab, tooltip: '伤害数字预制体（根节点带 Label 和 UIOpacity，建议加 2px 黑色 LabelOutline）' })
+    public damageLabelPrefab: Prefab = null!;
+
+    @property({ type: Node, tooltip: '飘字挂载层（建议放在战场之上、HUD按钮之下）' })
+    public textLayer: Node = null!;
+
+    private _pool: NodePool = new NodePool();
+
+    onLoad() {
+        DamageTextManager._instance = this;
+        // 预热 60 个飘字节点，防止割草大波次爆发时卡顿
+        if (this.damageLabelPrefab) {
+            for (let i = 0; i < 60; i++) {
+                this._pool.put(instantiate(this.damageLabelPrefab));
+            }
+        }
+    }
+
+    onDestroy() {
+        this._pool.clear();
+        if (DamageTextManager._instance === this) {
+            DamageTextManager._instance = null!;
+        }
+    }
+
+    /**
+     * 弹出怪物受击伤害数字（核心调用接口）
+     * @param worldPos 怪物受击时的世界坐标
+     * @param damage 伤害数值
+     * @param element 伤害属性（红/绿/蓝/黑化/普通）
+     * @param isCrit 是否为暴击或属性克制（暴击将触发大字与抛物线弹跳）
+     */
+    public showDamage(
+        worldPos: Vec3,
+        damage: number,
+        element: DamageElement = DamageElement.NORMAL,
+        isCrit: boolean = false
+    ): void {
+        if (!this.damageLabelPrefab || !this.textLayer) return;
+
+        const layerTransform = this.textLayer.getComponent(UITransform);
+        if (!layerTransform) return;
+
+        // 限制对象池极值防极端同屏卡死（超过 80 个活跃飘字时跳过非暴击小字）
+        if (!isCrit && this.textLayer.children.length > 80) return;
+
+        const node = this.getNode();
+        node.parent = this.textLayer;
+
+        // 1. 计算起始位置（加入轻微随机水平偏移，避免连续射速下数字完全重叠成一团）
+        const localPos = layerTransform.convertToNodeSpaceAR(worldPos);
+        const offsetX = math.randomRange(-22, 22);
+        const offsetY = math.randomRange(15, 35);
+        const startPos = new Vec3(localPos.x + offsetX, localPos.y + offsetY, 0);
+        node.setPosition(startPos);
+
+        // 2. 设置文本内容与颜色
+        const label = node.getComponent(Label)!;
+        const opacityComp = node.getComponent(UIOpacity) || node.addComponent(UIOpacity);
+        opacityComp.opacity = 255;
+
+        const valStr = Math.round(damage).toString();
+        label.string = isCrit ? `${valStr}!` : valStr;
+        label.color = ELEMENT_COLORS[element] || ELEMENT_COLORS[DamageElement.NORMAL];
+
+        // 描边随黑化属性微调，增强可读性
+        const outline = node.getComponent(LabelOutline);
+        if (outline) {
+            outline.color = element === DamageElement.BLACKOUT
+                ? new Color(30, 15, 55, 255)
+                : new Color(10, 16, 26, 255);
+        }
+
+        // 3. 分化动画演出：暴击/克制大字 vs 普通跳字
+        if (isCrit) {
+            this.playCritAnim(node, opacityComp, startPos);
+        } else {
+            this.playNormalAnim(node, opacityComp, startPos);
+        }
+    }
+
+    /** 普通伤害：轻快向上漂浮并渐隐 */
+    private playNormalAnim(node: Node, opacityComp: UIOpacity, startPos: Vec3): void {
+        node.setScale(0.7, 0.7, 1);
+        const endPos = new Vec3(startPos.x + math.randomRange(-12, 12), startPos.y + 65, 0);
+
+        tween(node)
+            .to(0.10, { scale: new Vec3(1.0, 1.0, 1) }, { easing: 'backOut' })
+            .to(0.45, { position: endPos }, { easing: 'quadOut' })
+            .start();
+
+        tween(opacityComp)
+            .delay(0.32)
+            .to(0.23, { opacity: 0 })
+            .call(() => this.recycleNode(node))
+            .start();
+    }
+
+    /** 暴击/克制伤害：瞬间放大冲击 + 侧向抛物线弹跳 + 滞留强化 */
+    private playCritAnim(node: Node, opacityComp: UIOpacity, startPos: Vec3): void {
+        node.setScale(0.4, 0.4, 1);
+        const dirX = math.random() > 0.5 ? 1 : -1;
+        const peakPos = new Vec3(startPos.x + dirX * 26, startPos.y + 85, 0);
+        const dropPos = new Vec3(startPos.x + dirX * 42, startPos.y + 55, 0);
+
+        tween(node)
+            // 爆发放大至 1.45 倍
+            .to(0.08, { scale: new Vec3(1.48, 1.48, 1) }, { easing: 'backOut' })
+            // 回弹至 1.25 倍稳定阅读尺寸，同时抛物线冲顶
+            .parallel(
+                tween().to(0.18, { scale: new Vec3(1.22, 1.22, 1) }),
+                tween().to(0.24, { position: peakPos }, { easing: 'quadOut' })
+            )
+            // 轻微下坠滞留
+            .to(0.28, { position: dropPos }, { easing: 'quadIn' })
+            .start();
+
+        tween(opacityComp)
+            .delay(0.45)
+            .to(0.20, { opacity: 0 })
+            .call(() => this.recycleNode(node))
+            .start();
+    }
+
+    private getNode(): Node {
+        return this._pool.size() > 0 ? this._pool.get()! : instantiate(this.damageLabelPrefab);
+    }
+
+    private recycleNode(node: Node): void {
+        tween(node).stop();
+        const op = node.getComponent(UIOpacity);
+        if (op) tween(op).stop();
+        this._pool.put(node);
+    }
+}
+
+2. 在受击逻辑中的调用示例
+import { DamageTextManager, DamageElement } from '../vfx/DamageTextManager';
+
+// 怪物受击扣血时调用：
+DamageTextManager.instance?.showDamage(
+    this.node.worldPosition,
+    finalDamage,
+    DamageElement.RED, // 传入本次攻击的主色属性
+    isCrit             // 是否触发暴击或属性克制
+);
+
+3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
+请帮我在战斗场景中接入【四色属性 + 暴击伤害飘字对象池】系统：
+1. 创建脚本 `assets/scripts/vfx/DamageTextManager.ts`（使用我提供的代码）。
+2. 创建一个伤害数字预制体 `Item_DamageText.prefab`：根节点挂载 `Label`（字号 26，加粗，启用 `LabelOutline` 黑色描边 width=2）和 `UIOpacity` 组件。
+3. 在战斗界面 `Canvas` 下创建全屏节点 `VFX_DamageTextLayer`（层级放在怪物之上、HUD 按钮之下），挂载 `DamageTextManager` 组件并绑定预制体与容器节点。
+4. 在怪物受击扣血逻辑中，根据当前技能/普攻的颜色传入对应的 `DamageElement`（红/绿/蓝/黑化）及 `isCrit` 标志，调用 `DamageTextManager.instance.showDamage()`。
+

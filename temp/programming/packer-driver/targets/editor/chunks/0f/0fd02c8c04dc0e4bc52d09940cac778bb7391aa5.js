@@ -138,6 +138,52 @@ System.register(["cc"], function (_export, _context) {
     };
   }
 
+  /** Artboard-aligned side columns, inset when the actual window is narrower or cut out. */
+  function lobbyLayout(viewport, fallbackRightMargin) {
+    const left = Math.max(50, viewport.left + viewport.safe.left + 24);
+    const right = Math.min(1230, viewport.right - viewport.safe.right - 24);
+    const top = viewport.top - viewport.safe.top;
+    const width = clamp((right - left - 370) / 2, 230, 320);
+    const bottom = Math.max(62, viewport.bottom + viewport.safe.bottom + 24);
+    const systemRight = viewport.menu ? right : Math.min(right, 1280 - fallbackRightMargin);
+    const systemSize = 62,
+          systemGap = 12;
+    const settings = {
+      x: systemRight - 2 * systemSize - systemGap,
+      y: top - 24 - systemSize,
+      width: systemSize,
+      height: systemSize
+    };
+    const help = { ...settings,
+      x: systemRight - systemSize
+    };
+
+    if (viewport.menu) {
+      const row = { ...settings,
+        width: 2 * systemSize + systemGap
+      };
+
+      if (rectsOverlap({ ...row,
+        x: row.x - 12,
+        y: row.y - 12,
+        width: row.width + 24,
+        height: row.height + 24
+      }, viewport.menu)) {
+        settings.y = help.y = viewport.menu.y - 14 - systemSize;
+      }
+    }
+
+    return {
+      left,
+      right,
+      width,
+      bottom,
+      titleY: Math.min(607, top - 75),
+      settings,
+      help
+    };
+  }
+
   function joystickOrigin(point, layout) {
     const r = layout.joystick.radius,
           a = layout.movement;
@@ -176,6 +222,7 @@ System.register(["cc"], function (_export, _context) {
     makeCombatViewport: makeCombatViewport,
     rectsOverlap: rectsOverlap,
     combatLayout: combatLayout,
+    lobbyLayout: lobbyLayout,
     joystickOrigin: joystickOrigin,
     killFillRange: killFillRange,
     containsControl: containsControl,

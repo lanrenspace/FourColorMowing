@@ -1,16 +1,22 @@
-import { builtinResMgr, Color, Graphics, Label, Layers, Node, Sprite, SpriteFrame, Texture2D, UITransform, resources } from 'cc';
+import { builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Sprite, SpriteFrame, Texture2D, Tween, tween, UIOpacity, UITransform, resources } from 'cc';
 import { ChapterId, CHAPTERS, CHAPTER_IDS, TRIAL_WAVES } from '../core/chapters';
 import { Preferences, defaultPreferences } from '../core/preferences';
 import { RULES, COLOR_NAMES, SKILLS, SkillKey, bossVolleyOffsets, pricePermanentSkill, waveConfig } from '../core/balance';
 import { COLORS, ColorKey, DamageColor, RGB, displayColor, isBlack, projectilePierceCount } from '../core/color';
 import { PermanentItem, SHOP_ITEMS, refreshPrice, permanentOffer, playerRatio, newRun, chapterUnlocked, shopOffer } from '../core/progression';
-import { CombatLayout, combatLayout, containsCapsule, containsControl, killFillRange } from '../core/controls';
+import { CombatLayout, combatLayout, containsCapsule, containsControl, killFillRange, lobbyLayout } from '../core/controls';
 import { Game, Point, VIEW_CENTER } from '../core/simulation';
 import { BuildItem, BuildSlot, CHARM_IDS, CHARMS, CharmId, EQUIPMENT_IDS, EQUIPMENT, EquipmentId, TALENT_IDS, TALENTS, TalentId, TALENT_RESET_COST, availableTalents, canEquip, canLearnTalent } from '../core/builds';
 import { CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem } from './buildPresentation';
 
 const P = { bg: '#08101D', panel: '#122237', raised: '#22364D', line: '#52677D', text: '#F9ECD7', muted: '#ADBFD1', gold: '#F1C98A', cyan: '#8ACFD3' };
 const HEX: Record<DamageColor, string> = { r: '#EF5261', g: '#47D99C', b: '#528FFF', k: '#DDE5F2' };
+const PRISM_GATE = { width: 1280, height: 860 };
+// Inner gold rim measured in the recentered lobby-gate.jpg; the result art is unchanged.
+const GOLD_RIM = { u: 632 / 1264, v: 572 / 848, width: 234 / 1264, height: 94 / 848 };
+const CYAN_RIM = { u: 159.5 / 325, v: 104 / 205, width: 261 / 325, height: 140 / 205 };
+const RING_PERSPECTIVE = .45;
+const RING_OPACITY = 155;
 const color = (hex: string, alpha = 255): Color => {
   const c = Color.fromHEX(new Color(), hex); c.a = alpha; return c;
 };
@@ -32,6 +38,14 @@ export interface StorageState { text: string; writable: boolean; canRecover: boo
 export class GameView {
   private readonly graphics: Graphics;
   private readonly background: Sprite;
+  private readonly pedestal: Node;
+  private readonly rings: Sprite;
+  private readonly cone: Sprite;
+  private readonly crystal: Sprite;
+  private readonly scan: Sprite;
+  private readonly ringsOpacity: UIOpacity;
+  private readonly scanOpacity: UIOpacity;
+  private pedestalMotion: Tween<{ phase: number }> | null = null;
   private readonly iconLayer: Node;
   private readonly textLayer: Node;
   private rightMargin = 34;
@@ -65,7 +79,25 @@ export class GameView {
     this.tutorial = !preferences.tutorialSeen;
     const backgroundNode = new Node('UIBackground'); backgroundNode.layer = Layers.Enum.UI_2D; root.addChild(backgroundNode);
     this.background = backgroundNode.addComponent(Sprite); this.background.sizeMode = Sprite.SizeMode.CUSTOM;
-    backgroundNode.setPosition(640,360,0); backgroundNode.getComponent(UITransform)!.setContentSize(1280,860); backgroundNode.active = false;
+    backgroundNode.setPosition(VIEW_CENTER.x,VIEW_CENTER.y,0);
+    const gate = backgroundNode.getComponent(UITransform)!;
+    gate.setContentSize(PRISM_GATE.width,PRISM_GATE.height); backgroundNode.active = false;
+    // Register the complete VFX stack to the surface in the background art, not the screen center.
+    this.pedestal = new Node('Pedestal_Root'); this.pedestal.layer = Layers.Enum.UI_2D;
+    this.pedestal.active = false; backgroundNode.addChild(this.pedestal);
+    this.pedestal.setPosition((GOLD_RIM.u - .5) * gate.width, (.5 - GOLD_RIM.v) * gate.height, 0);
+    this.rings = this.pedestalSprite('VFX_BaseRings',
+      GOLD_RIM.width * gate.width / CYAN_RIM.width,
+      GOLD_RIM.height * gate.height / (CYAN_RIM.height * RING_PERSPECTIVE), 0, true);
+    this.rings.node.getComponent(UITransform)!.setAnchorPoint(CYAN_RIM.u, 1 - CYAN_RIM.v);
+    this.rings.node.setScale(1, RING_PERSPECTIVE, 1);
+    this.ringsOpacity = this.rings.node.addComponent(UIOpacity);
+    this.ringsOpacity.opacity = RING_OPACITY;
+    this.cone = this.pedestalSprite('VFX_BackCone', 252, 244, 118, true);
+    this.cone.node.addComponent(UIOpacity).opacity = 140;
+    this.crystal = this.pedestalSprite('Hero_CrystalCore', 300, 300, 175, false);
+    this.scan = this.pedestalSprite('VFX_FrontScanAndParticles', 220, 161, 0, true);
+    this.scanOpacity = this.scan.node.addComponent(UIOpacity);
     const graphicsNode = new Node('Panels'); graphicsNode.layer = Layers.Enum.UI_2D; root.addChild(graphicsNode);
     this.graphics = graphicsNode.addComponent(Graphics);
     this.iconLayer = new Node('UIArtwork'); this.iconLayer.layer = Layers.Enum.UI_2D; root.addChild(this.iconLayer);
@@ -80,11 +112,17 @@ export class GameView {
     this.killProgress.type = Sprite.Type.FILLED; this.killProgress.fillType = Sprite.FillType.HORIZONTAL;
     this.killProgress.fillStart = 0; this.killProgress.fillRange = 0; this.killProgress.sizeMode = Sprite.SizeMode.CUSTOM;
     this.killProgress.color = color('#5CE4E0'); fillNode.active = false;
-    for (const name of ['logo', 'title', 'prism-gate']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
+    for (const name of ['logo', 'title', 'prism-gate', 'lobby-gate', 'expedition-face', 'lobby-rings', 'lobby-cone', 'lobby-scan']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
       if (error || this.destroyed) return;
-      const frame = new SpriteFrame(); frame.texture = texture; this.frames.set(name, frame); this.assetsReady();
+      const frame = new SpriteFrame(); frame.texture = texture; this.frames.set(name, frame);
+      if (name === 'logo') this.crystal.spriteFrame = frame;
+      else if (name === 'lobby-rings') this.rings.spriteFrame = frame;
+      else if (name === 'lobby-cone') this.cone.spriteFrame = frame;
+      else if (name === 'lobby-scan') this.scan.spriteFrame = frame;
+      this.assetsReady();
     });
-    const icons = ['r','g','b','k','coin','point','bomb','pulse','core','attack',...EQUIPMENT_IDS.map(id=>`build-${id}`),...CHARM_IDS.map(id=>`build-${id}`)];
+    const icons = ['r','g','b','k','coin','point','bomb','pulse','core','attack',
+      'system-frame','system-settings','system-help',...EQUIPMENT_IDS.map(id=>`build-${id}`),...CHARM_IDS.map(id=>`build-${id}`)];
     for (const name of icons) resources.load(`art/icons/${name}/texture`, Texture2D, (error, texture) => {
       if (error || this.destroyed) return;
       const frame = new SpriteFrame(); frame.texture = texture; this.frames.set(name, frame);
@@ -115,11 +153,14 @@ export class GameView {
     this.combatControls = controls;
     this.sideSpace = sideSpace;
     this.rightMargin = Math.max(34,rightSafeMargin);
-    this.background.node.active = ['lobby','dead','victory'].includes(game.phase) && this.frames.has('prism-gate');
-    this.background.spriteFrame = this.frames.get('prism-gate') ?? null;
+    const lobby = game.phase === 'lobby';
+    const backdrop = this.frames.get(lobby ? 'lobby-gate' : 'prism-gate') ?? null;
+    this.background.node.active = !!backdrop && (lobby || game.phase === 'dead' || game.phase === 'victory');
+    this.background.spriteFrame = backdrop;
     this.used = 0; this.iconUsed = 0; this.boxes = []; this.graphics.clear();
     this.killProgress.node.active = false;
-    if (game.phase === 'lobby') this.lobby(game, time);
+    this.showPedestal(game.phase === 'lobby' && this.background.node.active);
+    if (lobby) this.lobby(game,time);
     else if (game.phase === 'shop' || game.phase === 'paused') {
       this.battleWorld(game,time,joystick); this.hud(game); this.battleSkills(game,time);
       if (game.phase === 'shop') this.shop(game); else this.paused(game);
@@ -146,36 +187,71 @@ export class GameView {
     for (let i = this.used; i < this.labels.length; i++) this.labels[i].node.active = false;
     for (let i = this.iconUsed; i < this.icons.length; i++) this.icons[i].node.active = false;
   }
+  private pedestalSprite(name: string, width: number, height: number, y: number, additive: boolean): Sprite {
+    const node = new Node(name); node.layer = Layers.Enum.UI_2D;
+    this.pedestal.addChild(node); node.setPosition(0,y,0);
+    const sprite = node.addComponent(Sprite); sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+    node.getComponent(UITransform)!.setContentSize(width,height);
+    if (additive) {
+      // Public UIRenderer accessors are omitted from the 3.8.8 bundled declarations.
+      const blend = sprite as Sprite & { srcBlendFactor: gfx.BlendFactor; dstBlendFactor: gfx.BlendFactor };
+      blend.srcBlendFactor = gfx.BlendFactor.SRC_ALPHA;
+      blend.dstBlendFactor = gfx.BlendFactor.ONE;
+    }
+    return sprite;
+  }
+  private showPedestal(visible: boolean): void {
+    this.pedestal.active = visible;
+    const moving = visible && !this.preferences.lowEffects;
+    this.scan.node.active = moving;
+    if (moving && !this.pedestalMotion) {
+      const clock = { phase: 0 };
+      const update = () => {
+        // Pulse brightness without scaling the ring away from the painted rim.
+        const pulse = Math.sin(2 * Math.PI * clock.phase);
+        this.ringsOpacity.opacity = Math.round(RING_OPACITY + 28 * pulse);
+        this.crystal.node.setPosition(0,175 + 8 * pulse,0);
+        this.scan.node.setPosition(0,140 * clock.phase,0);
+        this.scanOpacity.opacity = Math.round(255 * (1 - clock.phase));
+      };
+      update();
+      this.pedestalMotion = tween(clock).repeatForever(tween<{ phase: number }>().to(2.4,{ phase: 1 },{ onUpdate: update }).set({ phase: 0 })).start();
+    } else if (!moving && this.pedestalMotion) {
+      this.pedestalMotion.stop(); this.pedestalMotion = null;
+      this.ringsOpacity.opacity = RING_OPACITY;
+      this.crystal.node.setPosition(0,175,0);
+    }
+  }
   private lobby(game: Game, time: number): void {
-    this.backdrop(time);
-    this.picture('title', 243, 626, 382, 80);
-    if (!this.frames.has('title')) this.text('四色割草', 52, 626, 48, P.text, 382, true);
-    this.text('晶 核 遗 迹  /  PRISM EXPEDITION',56,573,17,P.gold,430,true);
-    this.text('凝聚三色，穿越七十重回响。',56,528,22,P.text,445);
-    this.text('自动瞄准 · 连续波次 · 自由构筑',56,491,17,P.muted,430);
-    const right=1280-this.rightMargin;
-    this.chip(right-358,643,168,40,`${game.profile.points} 永久点`,P.gold);
-    this.button(right-178,643,80,40,'设置',()=>{this.settingsOpen=true;},P.line);
-    this.button(right-88,643,88,40,'帮助',()=>{this.help=true;},P.line);
-    this.orbit(686,350,146,time);
-    this.picture('logo',686,361+Math.sin(time*1.3)*5,300,300);
-    this.panel(56,270,398,158,P.line);
-    this.text(`第 ${game.chapter.number} 章 / ${game.chapter.waves} 波远征`,76,396,17,P.gold,352,true);
-    this.text(game.chapter.name,76,357,28,P.text,352,true);
-    const progress=game.profile.chapters[game.run.chapter];
-    this.text(`最高 ${progress.highestWave} / 70 波 · 通关 ${progress.clears} 次`,76,322,16,P.muted,352);
-    this.bar(76,290,350,7,progress.highestWave/game.chapter.waves,P.gold);
-    this.button(56,204,190,44,'选择章节',()=>{this.chapterOpen=true;},P.line);
-    this.button(262,204,192,44,`${COLOR_NAMES[game.profile.mainColor]}色晶核 ◇`,()=>{this.colorOpen=true;},HEX[game.profile.mainColor]);
-    this.button(56,112,398,68,game.hasCheckpoint?`继续远征 · 第 ${game.run.completed+1} 波`:'开始远征  ›',this.actions.start,P.gold,true,true);
-    this.text(game.hasCheckpoint?'本局进度已保留 · 局外成长与构筑锁定':'完成配额自动前进 · 第 15 波为试炼节点',56,78,16,P.muted,440);
-    this.card(916,298,280,236,P.line);
-    this.text('觉 醒 与 构 筑',936,496,20,P.gold,240,true);
-    this.button(936,422,240,48,'永久成长  ›',()=>{this.growthOpen=true;},P.gold);
-    this.button(936,358,240,48,'装备 / 符咒 / 天赋',()=>{this.buildOpen=true;},P.cyan);
-    this.text('成长不会因倒下而消失',936,323,16,P.muted,240,false,'center');
-    this.ratioBar(game.ratio,916,241,280,true);
-    this.text('弹色随加点 · 三色等比变黑',916,208,15,P.muted,280,false,'center');
+    const viewport = this.combatControls.viewport;
+    const { left, right, width, bottom, titleY, settings, help } = lobbyLayout(viewport,this.rightMargin);
+    const rightX = right - width;
+    this.rect(Math.min(-this.sideSpace,viewport.left)-30,Math.min(0,viewport.bottom),Math.max(1340+2*this.sideSpace,viewport.right-viewport.left+60),Math.max(720,viewport.top)-Math.min(0,viewport.bottom),color(P.bg,74));
+    this.picture('title',left+width/2,titleY,width,68);
+    if (!this.frames.has('title')) this.text('四色割草',left,titleY,49,P.text,width,true);
+    this.text('晶核遗迹  /  PRISM EXPEDITION',left+4,titleY-49,17,P.gold,width-8,true);
+    this.systemButton('settings',settings.x,settings.y,settings.width,'设置',()=>{this.settingsOpen=true;});
+    this.systemButton('help',help.x,help.y,help.width,'帮助',()=>{this.help=true;});
+
+    const progress = game.profile.chapters[game.run.chapter];
+    this.panel(left,254,width,156,P.cyan);
+    this.text(`远征档案  /  第 ${game.chapter.number} 章`,left+18,387,16,P.cyan,width-36,true);
+    this.text(game.chapter.name,left+18,346,32,P.text,width-36,true);
+    this.text(`最高 ${progress.highestWave} / ${game.chapter.waves} 波 · 通关 ${progress.clears} 次`,left+18,302,16,P.muted,width-36);
+    this.bar(left+18,274,width-36,5,progress.highestWave/game.chapter.waves,P.cyan);
+    const half = (width - 12) / 2;
+    this.button(left,187,half,48,'选择章节  ›',()=>{this.chapterOpen=true;},P.line,true,false,17);
+    this.button(left+half+12,187,half,48,`${COLOR_NAMES[game.profile.mainColor]}色晶核 ◇`,()=>{this.colorOpen=true;},HEX[game.profile.mainColor],true,false,17);
+
+    this.panel(rightX,223,width,246,P.cyan);
+    this.text('觉醒与构筑',rightX+16,443,22,P.gold,width-136,true);
+    this.chip(right-116,429,100,28,`${game.profile.points} 点`,P.gold);
+    this.button(rightX+14,370,width-28,46,'永久成长  ›',()=>{this.growthOpen=true;},P.gold);
+    this.button(rightX+14,311,width-28,46,'装备 / 符咒 / 天赋  ›',()=>{this.buildOpen=true;},P.cyan,true,false,18);
+    this.ratioBar(game.ratio,rightX+18,269,width-36,true);
+    this.text('弹色随加点 · 三色等比变黑',rightX+16,243,15,P.muted,width-32,false,'center');
+    this.expeditionButton(rightX,bottom+26,width,72,game.hasCheckpoint?`继续远征 · 第 ${game.run.completed+1} 波`:'开始远征',time);
+    this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':'连续波次 · 第 15 波为试炼节点',rightX,bottom,15,P.muted,width,false,'center');
   }
   private growthModal(game: Game): void {
     this.overlay();
@@ -797,6 +873,56 @@ export class GameView {
     if(h>260)this.polygon(x+w/2,y+h-67,7,4,tint,0);
     for(let i=0;i<3;i++)this.line(x+w-30+i*6,y+65,x+w-25+i*6,y+73,color(tint,100),2);
   }
+  private systemButton(kind: 'settings' | 'help', x: number, y: number, size: number, label: string, action: () => void): void {
+    const glyph = `system-${kind}`;
+    if (!this.frames.has('system-frame') || !this.frames.has(glyph)) {
+      this.button(x, y, size, size, label, action, P.line, true, false, 17);
+      return;
+    }
+    const cx = x + size / 2, cy = y + size / 2;
+    this.icon('system-frame', cx, cy, size);
+    this.icon(glyph, cx, cy, size * 0.78);
+    this.boxes.push({ x, y, w: size, h: size, enabled: true, action });
+  }
+  private expeditionButton(x:number,y:number,w:number,h:number,title:string,time:number):void {
+    this.expeditionFrame(x,y,w,h,time);
+    if (this.frames.has('expedition-face')) this.picture('expedition-face',x+w/2,y+h/2,w,h);
+    else this.bevel(x,y,w,h,'#D5A04E','#F9DD86',11);
+    this.text(title,x+w*.07,y+h/2,27,'#4B2E12',w*.74,true,'center',h-6);
+    this.boxes.push({x,y,w,h,action:this.actions.start,enabled:true});
+  }
+  private expeditionFrame(x:number,y:number,w:number,h:number,time:number):void {
+    this.bevel(x-4,y-5,w+8,h+10,'#3B3128','#827753',13);
+    const g = this.graphics, cut = 15;
+    const trace = (left:number,bottom:number,right:number,top:number) => {
+      g.moveTo(left+cut,bottom); g.lineTo(right-cut,bottom); g.lineTo(right,bottom+cut);
+      g.lineTo(right,top-cut); g.lineTo(right-cut,top); g.lineTo(left+cut,top);
+      g.lineTo(left,top-cut); g.lineTo(left,bottom+cut); g.close();
+    };
+    const rim = '#54EEE4';
+    const low = this.preferences.lowEffects;
+    const pulse = low ? 1 : .97+.03*Math.cos(time*2.1);
+    for (const [weight,alpha] of (low ? [[1.2,67]] : [[12,10],[5,24],[1.2,67]])) {
+      trace(x-6,y-7,x+w+6,y+h+6);
+      g.strokeColor = color(rim,Math.round(alpha*pulse)); g.lineWidth = weight; g.stroke();
+    }
+    // Brighter diagonal brackets frame the four corners without tinting the gold face.
+    for (const side of [-1,1]) for (const vertical of [-1,1]) {
+      const edge = side < 0 ? x-6 : x+w+6, tip = vertical < 0 ? y-7 : y+h+6;
+      const bracket = () => {
+        g.moveTo(edge,tip-vertical*27); g.lineTo(edge,tip-vertical*cut);
+        g.lineTo(edge-side*cut,tip); g.lineTo(edge-side*32,tip);
+      };
+      if (!low) {
+        bracket(); g.strokeColor = color(rim,Math.round(73*pulse)); g.lineWidth = 8; g.stroke();
+      }
+      bracket(); g.strokeColor = color('#5AE9E5',Math.round(251*pulse)); g.lineWidth = 2.8; g.stroke();
+    }
+    for (const edge of [x-6,x+w+6]) {
+      if (!low) this.line(edge,y+14,edge,y+h-14,color(rim,62),8);
+      this.line(edge,y+14,edge,y+h-14,color('#58ECE8',244),3.2);
+    }
+  }
   private button(x: number, y: number, w: number, h: number, title: string, action: () => void, tint: string, enabled = true, selected = false, fontSize = 20): void {
     const primary=selected && tint===P.gold && h>=48 && w>=200;
     this.bevel(x, y-4, w, h, '#02070C', undefined, Math.min(13,h/4));
@@ -806,7 +932,10 @@ export class GameView {
     this.text(title, x + (primary?38:8), y + h / 2, primary ? 27 : title.includes('\n') ? 18 : fontSize, enabled ? primary ? '#231E16' : selected ? P.text : tint === P.line ? P.text : tint : '#718593', w - (primary?76:16), true, 'center', h - 6);
     this.boxes.push({ x, y, w, h, action, enabled });
   }
-  destroy(): void { this.destroyed = true; this.killProgressFrame.destroy(); for (const frame of this.frames.values()) frame.destroy(); }
+  destroy(): void {
+    this.destroyed = true; this.pedestalMotion?.stop(); this.killProgressFrame.destroy();
+    for (const frame of this.frames.values()) frame.destroy();
+  }
   private icon(name:string,x:number,y:number,size:number,alpha=255):void {
     const frame=this.frames.get(name); if(!frame)return;
     let sprite=this.icons[this.iconUsed++];
