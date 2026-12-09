@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "id": "74bd4ab2-0203-43cb-823c-5e411bbaae7e",
+      "name": "Untitled"
+    },
+    {
+      "id": "98dfd3e7-2646-44d6-9452-6ea67a50c2e4",
+      "name": "UI原型"
+    }
+  ],
+  "documents": [
+    {
+      "id": "c21ebccd-6ffb-412f-b843-e2cd2640688a",
+      "title": "四色割草 · 微信小游戏第一阶段"
+    },
+    {
+      "id": "a784fe19-7b95-414e-86d0-243519138a29",
+      "title": "四色割草 · 3D美术与UI设计说明 v1"
+    },
+    {
+      "id": "adb1ffeb-3a15-477d-b20f-4f3ff80b01af",
+      "title": "四色割草 · 晶核UI打磨 v2"
+    },
+    {
+      "id": "1e4a1315-1c80-4d55-9aea-29df8cf1b605",
+      "title": "四色割草 · 横屏 UI 方案"
+    }
+  ],
+  "mainDocumentId": "c21ebccd-6ffb-412f-b843-e2cd2640688a"
+}

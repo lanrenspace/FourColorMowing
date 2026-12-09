@@ -1,0 +1,302 @@
+import { _decorator, Camera, Canvas, Color, Component, EventKeyboard, EventTouch, Game as CocosGame,
+  Input, KeyCode, Layers, Node, ResolutionPolicy, UITransform, Vec3, game as cocosGame, input, view } from 'cc';
+import { PREVIEW } from 'cc/env';
+import { Game } from './core/simulation';
+import { combatLayout, containsControl, joystickOrigin, makeCombatViewport, movementArea } from './core/controls';
+import { PermanentItem, freshSave, newRun } from './core/progression';
+import { ChapterId, isChapterId } from './core/chapters';
+import { ColorKey } from './core/color';
+import { SkillKey } from './core/balance';
+import { BuildItem, TalentId } from './core/builds';
+import { SaveRepository } from './core/save';
+import { WeChatPlatform } from './platform/WeChatPlatform';
+import { WorldView3D } from './presentation/WorldView3D';
+import { GameView, JoystickState, StorageState } from './ui/GameView';
+import { Preferences, loadPreferences, savePreferences } from './core/preferences';
+import { FourColorAudio } from './audio/FourColorAudio';
+
+const { ccclass } = _decorator;
+
+@ccclass('FourColorGame')
+export class FourColorGame extends Component {
+  private model!: Game;
+  private renderer!: GameView;
+  private world!: WorldView3D;
+  private audio!: FourColorAudio;
+  private previewFixture = false;
+  private preferences!: Preferences;
+  private safeMargin = 140;
+  private combatControls = combatLayout();
+  private combatScreen: ReturnType<WeChatPlatform['combatScreen']> = null;
+  private combatSizeKey = '';
+  private platform!: WeChatPlatform;
+  private saves!: SaveRepository;
+  private storage: StorageState = { text: '', writable: true, canRecover: false, failed: false };
+  private content!: Node;
+  private canvasNode!: Node;
+  private camera!: Camera;
+  private readonly keys = new Set<KeyCode>();
+  private readonly joystick: JoystickState = { origin: { x: 135, y: 240 }, current: { x: 135, y: 240 }, active: false };
+  private touchId: number | null = null;
+  private attackTouchId: number | null = null;
+  private touchButtons = new Map<number, { x: number; y: number; phase: string }>();
+  private unsubscribePlatform = (): void => {};
+  private savedRevision = -1;
+  private elapsed = 0;
+  private uiClock = 0;
+  private dirty = true;
+
+  onLoad(): void {
+    this.platform = new WeChatPlatform();
+    this.preferences = loadPreferences(this.platform);
+    this.saves = new SaveRepository(this.platform);
+    const loaded = this.saves.load();
+    this.model = new Game(loaded.data);
+    // Creator preview-only fixtures never load into or write over the player's progress.
+    if (PREVIEW) {
+      const search = (globalThis as unknown as { location?: { search: string } }).location?.search ?? '';
+      const params = new URLSearchParams(search);
+      const wave = Number(params.get('qaWave'));
+      const chapter = params.get('qaChapter');
+      if (Number.isInteger(wave) && wave >= 1 && wave <= 70) {
+        this.previewFixture = true;
+        const fixture = freshSave(); fixture.profile.attributes = {r:20,g:20,b:20};
+        if (chapter === 'garden') {
+          fixture.profile.chapters.corridor = { highestWave: 15, trialClears: 1, clears: 0 };
+          fixture.profile.highestWave = 15; fixture.profile.selectedChapter = chapter;
+        }
+        if (params.get('qaBuild') === '1') {
+          for (const id of ['corridor', 'garden'] as const) fixture.profile.chapters[id] = { highestWave: 70, trialClears: 1, clears: 1 };
+          fixture.profile.highestWave = 70; fixture.profile.clears = 2; fixture.profile.points = 12;
+        }
+        fixture.checkpoint = params.get('qaLobby') === '1' ? null : {...newRun(isChapterId(chapter) ? chapter : 'corridor'), wave:wave-1, completed:wave-1, money:100, skills:{bomb:1,pulse:1}};
+        this.model = new Game(fixture); this.preferences = {...this.preferences,tutorialSeen:true};
+      }
+    }
+    const audioNode = new Node('Audio'); this.node.addChild(audioNode); this.audio = audioNode.addComponent(FourColorAudio);
+    this.audio.configure(this.preferences.music, this.preferences.effects);
+    this.storage = { text: loaded.message, writable: loaded.writable, canRecover: loaded.backupAvailable, failed: false };
+    this.savedRevision = this.model.revision;
+    this.setupCanvas();
+    this.world = new WorldView3D(this.node);
+    this.safeMargin = this.platform.rightSafeMargin();
+    this.combatScreen = this.platform.combatScreen();
+    this.renderer = new GameView(this.content, {
+      start: () => this.perform(() => this.model.resumeCheckpoint() || this.model.startRun()), openShop: () => this.perform(() => this.model.openShop()),
+      closeShop: () => this.perform(() => this.model.closeShop()), refreshShop: () => this.perform(() => this.model.refreshShop()),
+      rebirth: () => this.perform(() => this.model.rebirth()), home: () => this.perform(() => this.model.returnToLobby()),
+      abandon: () => this.perform(() => this.model.abandon()), pause: () => this.perform(() => this.model.pause()),
+      resume: () => this.perform(() => this.model.resume()), skill: key => this.perform(() => this.model.cast(key)),
+      toggleAttack: () => { this.model.setAutoAttack(!this.model.autoAttack); this.clearInput(); this.dirty = true; },
+      buy: (slot: number) => this.perform(() => this.model.buy(slot)),
+      upgrade: (item: PermanentItem) => this.perform(() => this.model.upgrade(item)),
+      chapter: (key: ChapterId) => this.perform(() => this.model.chooseChapter(key)),
+      equip: (item: BuildItem) => this.perform(() => this.model.equipBuild(item)),
+      talent: (id: TalentId) => this.perform(() => this.model.learnTalent(id)),
+      resetTalents: () => this.perform(() => this.model.resetTalents()),
+      mainColor: (key: ColorKey) => this.perform(() => this.model.chooseMainColor(key)),
+      settings: change => {
+        Object.assign(this.preferences, change);
+        if (!this.previewFixture && !savePreferences(this.platform, this.preferences)) console.warn('[Preferences] settings could not be saved');
+        this.audio.configure(this.preferences.music, this.preferences.effects); this.dirty = true;
+      },
+      previewSound: () => this.audio.playCues(['purchase']),
+      recover: () => this.recover(), retrySave: () => { this.persist(true); this.dirty = true; },
+    }, () => { this.dirty = true; }, this.preferences);
+    // Creator converts desktop mouse gestures into touch events too.
+    input.on(Input.EventType.TOUCH_START, this.onTouchStart, this);
+    input.on(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
+    input.on(Input.EventType.TOUCH_END, this.onTouchEnd, this);
+    input.on(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
+    input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
+    input.on(Input.EventType.KEY_UP, this.onKeyUp, this);
+    cocosGame.on(CocosGame.EVENT_HIDE, this.onHide, this);
+    cocosGame.on(CocosGame.EVENT_SHOW, this.onShow, this);
+    view.on('canvas-resize', this.onResize, this);
+    this.unsubscribePlatform = this.platform.listen(() => this.onHide(), () => this.onShow());
+    this.draw();
+  }
+  private setupCanvas(): void {
+    view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL);
+    this.canvasNode = new Node('GameCanvas'); this.canvasNode.layer = Layers.Enum.UI_2D;
+    this.node.addChild(this.canvasNode);
+    this.canvasNode.setPosition(640, 360, 0);
+    this.canvasNode.addComponent(UITransform).setContentSize(1280, 720);
+    const canvas = this.canvasNode.addComponent(Canvas);
+    // Let Canvas update camera height when the preview/device aspect changes.
+    // A fixed orthoHeight crops the 1280-wide UI on portrait or rotated previews.
+    canvas.alignCanvasWithScreen = true;
+    const cameraNode = new Node('UICamera'); this.node.addChild(cameraNode); cameraNode.setPosition(640, 360, 1000);
+    this.camera = cameraNode.addComponent(Camera);
+    this.camera.projection = Camera.ProjectionType.ORTHO;
+    this.camera.orthoHeight = 360; this.camera.near = 0; this.camera.far = 2000;
+    this.camera.visibility = Layers.Enum.UI_2D;
+    this.camera.priority = 10;
+    this.camera.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
+    this.camera.clearColor = new Color(11, 11, 16, 255);
+    canvas.cameraComponent = this.camera;
+    this.content = new Node('ProceduralGame'); this.content.layer = Layers.Enum.UI_2D;
+    this.canvasNode.addChild(this.content); this.content.setPosition(-640, -360, 0);
+    const transform = this.content.addComponent(UITransform); transform.setContentSize(1280, 720); transform.setAnchorPoint(0, 0);
+  }
+  update(dt: number): void {
+    this.elapsed += Math.min(dt, 0.1);
+    this.uiClock += dt;
+    this.resizeWorld();
+    this.refreshCombatControls();
+    const phase = this.model.phase;
+    if ((phase !== 'battle' || this.renderer.blocking) && (this.joystick.active || this.keys.size || this.attackTouchId !== null)) this.clearInput();
+    if (phase === 'battle' && !this.renderer.blocking) {
+      this.model.setAttackHeld(this.attackTouchId !== null || this.keys.has(KeyCode.SPACE));
+      if (this.joystick.active) this.model.setMovement((this.joystick.current.x - this.joystick.origin.x) / this.combatControls.travel, (this.joystick.current.y - this.joystick.origin.y) / this.combatControls.travel);
+      else this.model.setMovement(
+        Number(this.keys.has(KeyCode.KEY_D) || this.keys.has(KeyCode.ARROW_RIGHT)) - Number(this.keys.has(KeyCode.KEY_A) || this.keys.has(KeyCode.ARROW_LEFT)),
+        Number(this.keys.has(KeyCode.KEY_W) || this.keys.has(KeyCode.ARROW_UP)) - Number(this.keys.has(KeyCode.KEY_S) || this.keys.has(KeyCode.ARROW_DOWN)),
+      );
+      this.model.advance(dt);
+    }
+    this.audio.playCues(this.model.drainAudioCues());
+    if (this.model.phase !== phase) { this.clearInput(); this.dirty = true; }
+    this.world.render(this.model, phase === 'lobby' ? this.elapsed : this.model.totalSeconds, this.preferences.lowEffects);
+    this.persist();
+    if (this.dirty || this.model.phase === 'battle' || (this.model.phase === 'lobby' && this.uiClock >= 1 / 30)) this.draw();
+  }
+  private resizeWorld(): void {
+    const halfHeight = this.camera.orthoHeight;
+    const frame = view.getFrameSize();
+    this.world.resize(halfHeight);
+    this.model.setViewport(halfHeight * frame.width / Math.max(1, frame.height), halfHeight);
+  }
+  private refreshCombatControls(): void {
+    const frame = view.getFrameSize(), screen = this.combatScreen;
+    const key = `${frame.width}/${frame.height}/${this.camera.orthoHeight}`;
+    if (key === this.combatSizeKey) return;
+    this.combatSizeKey = key;
+    this.combatControls = combatLayout(makeCombatViewport(screen?.width ?? frame.width, screen?.height ?? frame.height,
+      this.camera.orthoHeight, screen?.insets, screen?.menu));
+  }
+  private draw(): void {
+    this.refreshCombatControls();
+    const frame = view.getFrameSize();
+    const halfWidth = this.camera.orthoHeight * frame.width / Math.max(1, frame.height);
+    const sideSpace = Math.max(0, halfWidth - 640 - 24);
+    this.renderer.render(this.model, this.joystick, this.storage, this.safeMargin, this.elapsed, sideSpace, this.audio.statusText, this.combatControls);
+    this.dirty = false; this.uiClock = 0;
+  }
+  private perform(action: () => unknown): void {
+    const phase = this.model.phase;
+    action();
+    if (this.model.phase !== phase) this.clearInput();
+    this.persist(); this.dirty = true;
+  }
+  private persist(force = false): void {
+    if (this.previewFixture) return;
+    if (!this.saves.writable || (!force && (this.storage.failed || this.savedRevision === this.model.revision))) return;
+    try {
+      this.saves.save(this.model.getSave()); this.savedRevision = this.model.revision;
+      if (this.storage.failed) { this.storage.failed = false; this.storage.text = ''; this.dirty = true; }
+    } catch {
+      this.storage.failed = true; this.storage.text = '保存失败，进度仅保留在内存。请释放存储空间后重试。'; this.dirty = true;
+    }
+  }
+  private recover(): void {
+    try {
+      this.model = new Game(this.saves.recoverBackup());
+      this.storage = { text: '', writable: true, canRecover: false, failed: false };
+      this.savedRevision = this.model.revision; this.clearInput(); this.renderer.dismiss(); this.dirty = true;
+    } catch {
+      this.storage.text = '恢复失败，原数据未覆盖。请检查本地存储后重试。'; this.dirty = true;
+    }
+  }
+  private pointer(x: number, y: number): { x: number; y: number } {
+    // Input is in framebuffer pixels. Follow the actual camera projection so
+    // letterboxing, device pixel ratios and preview rotation cannot offset clicks.
+    const world = this.camera.screenToWorld(new Vec3(x, y, 0));
+    const local = this.content.getComponent(UITransform)!.convertToNodeSpaceAR(world);
+    return { x: local.x, y: local.y };
+  }
+  private onTouchStart(event: EventTouch): void {
+    this.audio.unlock();
+    const p = event.getLocation(), point = this.pointer(p.x, p.y), id = event.getID();
+    if (id === null) return;
+    const combat = this.model.phase === 'battle' && !this.renderer.blocking;
+    if (combat && containsControl(point, this.combatControls.attack, 6 * this.combatControls.scale)) {
+      if (this.attackTouchId === null) { this.attackTouchId = id; this.model.requestAttack(); this.model.setAttackHeld(true); }
+    } else if (combat && movementArea(point, this.combatControls) && this.touchId === null && !this.renderer.hitTest(point)) {
+      this.touchId = id; this.joystick.active = true; this.joystick.origin = joystickOrigin(point, this.combatControls); this.joystick.current = point;
+    } else this.touchButtons.set(id, { ...point, phase: this.model.phase });
+  }
+  private onTouchMove(event: EventTouch): void {
+    const id = event.getID();
+    if (id === null || id !== this.touchId || !this.joystick.active) return;
+    const point = event.getLocation(); this.joystick.current = this.pointer(point.x, point.y);
+  }
+  private onTouchEnd(event: EventTouch): void {
+    this.audio.unlock();
+    const id = event.getID();
+    if (id === null) return;
+    if (id === this.attackTouchId) { this.attackTouchId = null; this.model.setAttackHeld(this.keys.has(KeyCode.SPACE)); return; }
+    if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); return; }
+    const start = this.touchButtons.get(id); this.touchButtons.delete(id);
+    if (!start || start.phase !== this.model.phase) return;
+    const p = event.getLocation(), end = this.pointer(p.x, p.y);
+    if (Math.hypot(start.x - end.x, start.y - end.y) < 26) {
+      this.renderer.click(end);
+      if (this.renderer.blocking) this.clearInput();
+      this.dirty = true;
+    }
+  }
+  private onTouchCancel(event: EventTouch): void {
+    const id = event.getID();
+    if (id === null) return;
+    this.touchButtons.delete(id);
+    if (id === this.attackTouchId) { this.attackTouchId = null; this.model.clearAttackInput(); }
+    if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); }
+  }
+  private onKeyDown(event: EventKeyboard): void {
+    this.audio.unlock();
+    if (this.keys.has(event.keyCode)) return;
+    this.keys.add(event.keyCode);
+    if (event.keyCode === KeyCode.ESCAPE) {
+      if (this.renderer.blocking) this.renderer.dismiss();
+      else this.perform(() => {
+        if (this.model.phase === 'shop') this.model.closeShop();
+        else if (this.model.phase === 'paused') this.model.resume();
+        else this.model.pause();
+      });
+    }
+    if (this.renderer.blocking) return;
+    if (event.keyCode === KeyCode.DIGIT_1) this.cast('bomb');
+    if (event.keyCode === KeyCode.DIGIT_2) this.cast('pulse');
+    if (event.keyCode === KeyCode.SPACE && this.model.phase === 'battle') this.model.requestAttack();
+    this.dirty = true;
+  }
+  private cast(key: SkillKey): void { if (!this.renderer.blocking) this.perform(() => this.model.cast(key)); }
+  private onKeyUp(event: EventKeyboard): void { this.keys.delete(event.keyCode); }
+  private clearInput(): void {
+    this.keys.clear(); this.touchButtons.clear(); this.touchId = null; this.attackTouchId = null; this.joystick.active = false;
+    this.model.clearAttackInput();
+    this.model.setMovement(0, 0);
+  }
+  private onHide(): void { this.clearInput(); this.model.pause(); this.audio.pauseForBackground(); this.persist(true); this.dirty = true; }
+  private onShow(): void { this.refreshScreenInfo(); this.clearInput(); this.audio.resumeAfterBackground(); this.dirty = true; }
+  private refreshScreenInfo(): void {
+    this.safeMargin = this.platform.rightSafeMargin(); this.combatScreen = this.platform.combatScreen();
+    this.combatSizeKey = ''; this.refreshCombatControls();
+  }
+  private onResize(): void { this.refreshScreenInfo(); this.clearInput(); this.model.pause(); this.dirty = true; }
+  onDestroy(): void {
+    this.renderer.destroy(); this.world.destroy();
+    this.unsubscribePlatform();
+    input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);
+    input.off(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
+    input.off(Input.EventType.TOUCH_END, this.onTouchEnd, this);
+    input.off(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
+    input.off(Input.EventType.KEY_DOWN, this.onKeyDown, this);
+    input.off(Input.EventType.KEY_UP, this.onKeyUp, this);
+    cocosGame.off(CocosGame.EVENT_HIDE, this.onHide, this);
+    cocosGame.off(CocosGame.EVENT_SHOW, this.onShow, this);
+    view.off('canvas-resize', this.onResize, this);
+    this.persist(true);
+  }
+}

@@ -1,0 +1,454 @@
+{
+  "version": "1.0.1",
+  "map": {
+    "resources": {
+      "time": 1796559533190.7698,
+      "uuid": "2343b574-0090-45d7-bb87-38fa22b6b367"
+    },
+    "scenes": {
+      "time": 1796559532536.4695,
+      "uuid": "cd78eca7-afbf-4128-9f66-25181e5b7038"
+    },
+    "scripts": {
+      "time": 1796559532766.2715,
+      "uuid": "7913ec24-0e26-4b4d-b2ae-3ff14c07d69d"
+    },
+    "resources\\art": {
+      "time": 1796694455620.1343,
+      "uuid": "29ba20bc-2609-44ea-bd70-4d9221bf0824"
+    },
+    "resources\\audio": {
+      "time": 1796559533180.2358,
+      "uuid": "b60c1a74-95c3-414a-aecf-f05338779b04"
+    },
+    "scripts\\audio": {
+      "time": 1796616725898.3506,
+      "uuid": "ea6f4102-4cbe-4dc9-a5f7-ec0261a27a42"
+    },
+    "scripts\\core": {
+      "time": 1796694455621.132,
+      "uuid": "078cccaf-6358-4e6c-9aa8-f151cf6c2d11"
+    },
+    "scripts\\platform": {
+      "time": 1796559532702.5415,
+      "uuid": "ef4c3253-efb2-43e4-b0a2-4a416777d711"
+    },
+    "scripts\\presentation": {
+      "time": 1796559532736.7876,
+      "uuid": "afba3c2a-0155-4cfe-a451-2f1e8d551e92"
+    },
+    "scripts\\ui": {
+      "time": 1796711616016.7402,
+      "uuid": "2ff66f37-50b4-4901-b6d2-97174998de0a"
+    },
+    "resources\\art\\icons": {
+      "time": 1796710877125.4666,
+      "uuid": "329c7535-2daf-44c1-874e-b82b704ea10a"
+    },
+    "scripts\\FourColorGame.ts": {
+      "time": 1796709385595.4563,
+      "uuid": "4f96240f-c954-60b9-679b-9c4918522c01"
+    },
+    "scripts\\audio\\FourColorAudio.ts": {
+      "time": 1796633058038.383,
+      "uuid": "2ae6fc86-28c8-4c2f-bd8a-7d8467decd59"
+    },
+    "scripts\\audio\\NativeAudioBus.ts": {
+      "time": 1796616332989.9177,
+      "uuid": "b02e2e78-8839-4059-93fa-11b5e9fe0030"
+    },
+    "scripts\\core\\balance.ts": {
+      "time": 1796785228195.4895,
+      "uuid": "276848e1-cf3f-4d9f-951b-f45898e78923"
+    },
+    "scripts\\core\\color.ts": {
+      "time": 1796785228193.4856,
+      "uuid": "c41507b7-9305-4d81-af36-e6bea4fc3d81"
+    },
+    "scripts\\core\\preferences.ts": {
+      "time": 1796554823918.0085,
+      "uuid": "a7d5c03a-537c-4cf1-8dd6-6856b1cf9636"
+    },
+    "scripts\\core\\progression.ts": {
+      "time": 1796785013506.313,
+      "uuid": "858beec5-dcda-49f5-9af0-320c8e778182"
+    },
+    "scripts\\core\\save.ts": {
+      "time": 1796629887783.863,
+      "uuid": "22515746-3988-402c-926e-73f52aac5d13"
+    },
+    "scripts\\core\\simulation.ts": {
+      "time": 1796785061921.0933,
+      "uuid": "505e3c56-58e2-4a51-9db1-a3c094144c78"
+    },
+    "scripts\\platform\\WeChatPlatform.ts": {
+      "time": 1796708729181.664,
+      "uuid": "f3bc262a-c24d-40ee-8570-c7b13ded3e08"
+    },
+    "scripts\\presentation\\WorldView3D.ts": {
+      "time": 1796631402128.1484,
+      "uuid": "88c226bb-69a7-462f-9ba5-347ec89cdef4"
+    },
+    "scripts\\ui\\GameView.ts": {
+      "time": 1796785326546.532,
+      "uuid": "19c0f6ba-6325-40b8-abf2-a8add8ab43ba"
+    },
+    "resources.meta": {
+      "time": 1796539127446.043
+    },
+    "scenes.meta": {
+      "time": 1796461211861.7341
+    },
+    "scripts.meta": {
+      "time": 1796461211861.7341
+    },
+    "resources\\art.meta": {
+      "time": 1796471646752.6426
+    },
+    "resources\\audio.meta": {
+      "time": 1796534429719.9849
+    },
+    "scripts\\audio.meta": {
+      "time": 1796534429720.992
+    },
+    "scripts\\core.meta": {
+      "time": 1796461211861.7341
+    },
+    "scripts\\platform.meta": {
+      "time": 1796461211861.7341
+    },
+    "scripts\\presentation.meta": {
+      "time": 1796471646754.6633
+    },
+    "scripts\\ui.meta": {
+      "time": 1796461211861.7341
+    },
+    "resources\\art\\icons.meta": {
+      "time": 1796471646755.6653
+    },
+    "scripts\\FourColorGame.ts.meta": {
+      "time": 1796461211865.5818
+    },
+    "scripts\\audio\\FourColorAudio.ts.meta": {
+      "time": 1796534429722.9922
+    },
+    "scripts\\audio\\NativeAudioBus.ts.meta": {
+      "time": 1796617031280.178
+    },
+    "scripts\\core\\balance.ts.meta": {
+      "time": 1796461211865.5818
+    },
+    "scripts\\core\\color.ts.meta": {
+      "time": 1796461211865.5818
+    },
+    "scripts\\core\\preferences.ts.meta": {
+      "time": 1796555159269.607
+    },
+    "scripts\\core\\progression.ts.meta": {
+      "time": 1796461211865.5818
+    },
+    "scripts\\core\\save.ts.meta": {
+      "time": 1796461211867.0894
+    },
+    "scripts\\core\\simulation.ts.meta": {
+      "time": 1796461211870.2883
+    },
+    "scripts\\platform\\WeChatPlatform.ts.meta": {
+      "time": 1796461211871.2947
+    },
+    "scripts\\presentation\\WorldView3D.ts.meta": {
+      "time": 1796471646759.3074
+    },
+    "scripts\\ui\\GameView.ts.meta": {
+      "time": 1796461211871.2947
+    },
+    "scenes\\Main.scene": {
+      "time": 1796461612074.77,
+      "uuid": "649391d0-70c2-45a1-9d52-86a8cc4e2af1"
+    },
+    "resources\\art\\logo.png": {
+      "time": 1796486822619.1743,
+      "uuid": "0ce5fcaf-dba8-4ff7-a5fa-6319892fdce4"
+    },
+    "resources\\art\\title.png": {
+      "time": 1796486822632.1682,
+      "uuid": "39fb68d6-a112-496c-91c6-5018d8c28c05"
+    },
+    "resources\\audio\\death.wav": {
+      "time": 1796533164113.496,
+      "uuid": "a4e68832-2f21-4b35-866f-66fc79169c96"
+    },
+    "resources\\audio\\hit.wav": {
+      "time": 1796533163926.3677,
+      "uuid": "773f3789-8aca-4106-b6a1-730e06816c24"
+    },
+    "resources\\audio\\music.wav": {
+      "time": 1796533163914.2515,
+      "uuid": "d5c656b4-b78f-405a-ab80-a4ef028d626b"
+    },
+    "resources\\audio\\player-hit.wav": {
+      "time": 1796533163934.496,
+      "uuid": "11dd7ebd-a82e-4c95-a338-a92f4705704b"
+    },
+    "resources\\audio\\rebirth.wav": {
+      "time": 1796533164075.9783,
+      "uuid": "294319c5-3786-4d97-990f-08bb84b337cb"
+    },
+    "resources\\audio\\shot.wav": {
+      "time": 1796533163921.2378,
+      "uuid": "5e976137-b3dc-4466-bd20-4f45bf1f40d0"
+    },
+    "resources\\audio\\skill-bomb.wav": {
+      "time": 1796533163954.703,
+      "uuid": "48a7f12c-52d0-402b-91b6-e014ca299d31"
+    },
+    "resources\\audio\\skill-pulse.wav": {
+      "time": 1796533163969.06,
+      "uuid": "78dff0c4-1e70-4a16-b8f3-4444f3d04784"
+    },
+    "resources\\audio\\ui.wav": {
+      "time": 1796533163974.7822,
+      "uuid": "26b76a95-bc71-43dd-8726-9b156dc6eece"
+    },
+    "resources\\audio\\victory.wav": {
+      "time": 1796533164164.5593,
+      "uuid": "f61dee25-b1a0-442f-b79c-9c1bd3928185"
+    },
+    "resources\\audio\\wave-clear.wav": {
+      "time": 1796533164040.8682,
+      "uuid": "d56dd1a7-89dc-4ac5-a90e-e04a5b7f964e"
+    },
+    "resources\\audio\\wave-start.wav": {
+      "time": 1796533163996.9092,
+      "uuid": "a0ca378a-4ab2-4bb4-9083-e685fb420744"
+    },
+    "resources\\art\\icons\\b.png": {
+      "time": 1796486822073.291,
+      "uuid": "64f643ec-6b50-4818-be31-9be1ad0aa549"
+    },
+    "resources\\art\\icons\\bomb.png": {
+      "time": 1796486822330.002,
+      "uuid": "efb021f0-ec59-45f0-ae2a-3388dbd6d8eb"
+    },
+    "resources\\art\\icons\\coin.png": {
+      "time": 1796486822212.9739,
+      "uuid": "cd2259ff-ed82-4a07-93b7-63a57c781257"
+    },
+    "resources\\art\\icons\\core.png": {
+      "time": 1796486822435.4487,
+      "uuid": "f8050d36-eb9e-444a-b91e-0f738905975b"
+    },
+    "resources\\art\\icons\\g.png": {
+      "time": 1796486822006.5532,
+      "uuid": "67723441-59a9-4228-89a1-5053b56f74df"
+    },
+    "resources\\art\\icons\\k.png": {
+      "time": 1796486822140.1226,
+      "uuid": "1610f30e-2fc1-48b5-aad3-f903e1506386"
+    },
+    "resources\\art\\icons\\point.png": {
+      "time": 1796486822271.786,
+      "uuid": "cab09abb-9175-4713-b222-2ec7d47d9272"
+    },
+    "resources\\art\\icons\\pulse.png": {
+      "time": 1796486822373.252,
+      "uuid": "dcd03396-2fb6-4941-95ea-74bcbe8666ec"
+    },
+    "resources\\art\\icons\\r.png": {
+      "time": 1796486821941.0747,
+      "uuid": "0d7d01b7-4fe9-4a0e-8280-e32c068182de"
+    },
+    "scenes\\Main.scene.meta": {
+      "time": 1796461217752.3733
+    },
+    "resources\\audio\\hit.wav.meta": {
+      "time": 1796534431829.8567
+    },
+    "resources\\audio\\death.wav.meta": {
+      "time": 1796534431829.3462
+    },
+    "resources\\art\\title.png.meta": {
+      "time": 1796487041965.0706
+    },
+    "resources\\art\\logo.png.meta": {
+      "time": 1796471649111.5803
+    },
+    "resources\\audio\\music.wav.meta": {
+      "time": 1796534431834.6958
+    },
+    "resources\\audio\\player-hit.wav.meta": {
+      "time": 1796534431831.3984
+    },
+    "resources\\audio\\shot.wav.meta": {
+      "time": 1796534431846.4292
+    },
+    "resources\\audio\\skill-bomb.wav.meta": {
+      "time": 1796534431848.99
+    },
+    "resources\\audio\\rebirth.wav.meta": {
+      "time": 1796534431831.3984
+    },
+    "resources\\audio\\skill-pulse.wav.meta": {
+      "time": 1796534431848.99
+    },
+    "resources\\audio\\ui.wav.meta": {
+      "time": 1796534431846.4292
+    },
+    "resources\\audio\\wave-start.wav.meta": {
+      "time": 1796534431858.2993
+    },
+    "resources\\audio\\victory.wav.meta": {
+      "time": 1796534431850.5164
+    },
+    "resources\\audio\\wave-clear.wav.meta": {
+      "time": 1796534431859.8208
+    },
+    "resources\\art\\icons\\b.png.meta": {
+      "time": 1796471649105.202
+    },
+    "resources\\art\\icons\\bomb.png.meta": {
+      "time": 1796471649102.879
+    },
+    "resources\\art\\icons\\core.png.meta": {
+      "time": 1796471649108.8074
+    },
+    "resources\\art\\icons\\coin.png.meta": {
+      "time": 1796471649106.2039
+    },
+    "resources\\art\\icons\\g.png.meta": {
+      "time": 1796471649123.093
+    },
+    "resources\\art\\icons\\k.png.meta": {
+      "time": 1796471649122.0876
+    },
+    "resources\\art\\icons\\pulse.png.meta": {
+      "time": 1796471649126.246
+    },
+    "resources\\art\\icons\\point.png.meta": {
+      "time": 1796471649121.0742
+    },
+    "resources\\art\\icons\\r.png.meta": {
+      "time": 1796471649125.093
+    },
+    "scripts\\core\\chapters.ts": {
+      "time": 1796626030782.4492,
+      "uuid": "16b75e0f-5242-453b-9b3c-f28595ecf085"
+    },
+    "scripts\\core\\chapters.ts.meta": {
+      "time": 1796622900514.9854
+    },
+    "scripts\\core\\builds.ts": {
+      "time": 1796785310050.6697,
+      "uuid": "5dc5fca1-6d0f-4d87-93e9-805cc509fd2d"
+    },
+    "scripts\\core\\builds.ts.meta": {
+      "time": 1796625952078.2815
+    },
+    "scripts\\core\\controls.ts": {
+      "time": 1796709029804.527,
+      "uuid": "cf0c7c83-5825-4981-983f-0dd2f770a016"
+    },
+    "scripts\\core\\controls.ts.meta": {
+      "time": 1796694455621.132
+    },
+    "resources\\art\\prism-gate.jpg": {
+      "time": 1796636640234.4236,
+      "uuid": "cc328b56-2567-44ac-9c04-4a5ca93c749a"
+    },
+    "resources\\art\\icons\\attack.png": {
+      "time": 1796694422937.2559,
+      "uuid": "9cdbc9b4-db20-4bcf-9516-36129d85726f"
+    },
+    "resources\\art\\icons\\attack.png.meta": {
+      "time": 1796694455621.132
+    },
+    "resources\\art\\prism-gate.jpg.meta": {
+      "time": 1796694485114.6238
+    },
+    "scripts\\ui\\buildPresentation.ts.meta": {
+      "time": 1796711616016.7402
+    },
+    "scripts\\ui\\buildPresentation.ts": {
+      "time": 1796785203534.056,
+      "uuid": "7eb3aade-ba1c-4216-982b-2f3927f2a419"
+    },
+    "resources\\art\\icons\\build-blackSeal.png.meta": {
+      "time": 1796710876607.104
+    },
+    "resources\\art\\icons\\build-echoCore.png.meta": {
+      "time": 1796710876691.6514
+    },
+    "resources\\art\\icons\\build-echoWard.png.meta": {
+      "time": 1796710877037.8767
+    },
+    "resources\\art\\icons\\build-fortune.png.meta": {
+      "time": 1796710877125.4666
+    },
+    "resources\\art\\icons\\build-ivoryPlating.png.meta": {
+      "time": 1796710876521.4646
+    },
+    "resources\\art\\icons\\build-quickstep.png.meta": {
+      "time": 1796710876950.8533
+    },
+    "resources\\art\\icons\\build-rubyLens.png.meta": {
+      "time": 1796710876240.0007
+    },
+    "resources\\art\\icons\\build-sapphirePrism.png.meta": {
+      "time": 1796710876433.8906
+    },
+    "resources\\art\\icons\\build-stillwater.png.meta": {
+      "time": 1796710876863.2969
+    },
+    "resources\\art\\icons\\build-verdantRotor.png.meta": {
+      "time": 1796710876338.95
+    },
+    "resources\\art\\icons\\build-wildfire.png.meta": {
+      "time": 1796710876777.214
+    },
+    "resources\\art\\icons\\build-echoWard.png": {
+      "time": 1796710877036.8765,
+      "uuid": "47558943-2294-4a3d-b22d-be5d473d7a56"
+    },
+    "resources\\art\\icons\\build-ivoryPlating.png": {
+      "time": 1796710876520.4648,
+      "uuid": "2426f72c-2272-4652-b766-8ae83b9b2014"
+    },
+    "resources\\art\\icons\\build-blackSeal.png": {
+      "time": 1796710876605.102,
+      "uuid": "f4174f40-510b-4c0d-85f5-38f0f9dc8344"
+    },
+    "resources\\art\\icons\\build-fortune.png": {
+      "time": 1796710877123.4646,
+      "uuid": "6bbc9c7a-8b78-4132-927b-f7626e388abe"
+    },
+    "resources\\art\\icons\\build-echoCore.png": {
+      "time": 1796710876690.6511,
+      "uuid": "ce0e2d4c-8230-492f-b8fd-e81896954d8b"
+    },
+    "resources\\art\\icons\\build-sapphirePrism.png": {
+      "time": 1796710876431.8901,
+      "uuid": "f3844f5e-5231-406e-bc0c-6e4f2a8999e7"
+    },
+    "resources\\art\\icons\\build-rubyLens.png": {
+      "time": 1796710876228.8157,
+      "uuid": "c814ada3-3c75-48a9-9d59-27edad6f7254"
+    },
+    "resources\\art\\icons\\build-quickstep.png": {
+      "time": 1796710876947.347,
+      "uuid": "ed3a9f88-dc5d-4940-87b1-63cde2d4b428"
+    },
+    "resources\\art\\icons\\build-stillwater.png": {
+      "time": 1796710876862.296,
+      "uuid": "c8350334-4862-4e98-b8d2-4f4b41860f5b"
+    },
+    "resources\\art\\icons\\build-verdantRotor.png": {
+      "time": 1796710876338.95,
+      "uuid": "aee74dc3-b6d8-4c58-8854-54aec39fb834"
+    },
+    "resources\\art\\icons\\build-wildfire.png": {
+      "time": 1796710876776.2146,
+      "uuid": "032297f7-c624-47cc-8d29-eb85ce30fb3b"
+    }
+  },
+  "missing": {}
+}

@@ -1,0 +1,257 @@
+{
+  "note": "连续波次随机商店自动策略诊断，不证明人类难度或手机性能。",
+  "results": [
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 24,
+      "seconds": 202,
+      "maxEnemies": 12,
+      "maxProjectiles": 31
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 22,
+      "seconds": 179,
+      "maxEnemies": 12,
+      "maxProjectiles": 39
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 24,
+      "seconds": 214,
+      "maxEnemies": 12,
+      "maxProjectiles": 30
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 40,
+      "seconds": 306,
+      "maxEnemies": 12,
+      "maxProjectiles": 30
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 41,
+      "seconds": 323,
+      "maxEnemies": 12,
+      "maxProjectiles": 30
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 38,
+      "seconds": 315,
+      "maxEnemies": 12,
+      "maxProjectiles": 27
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 55,
+      "seconds": 464,
+      "maxEnemies": 12,
+      "maxProjectiles": 41
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 43,
+      "seconds": 333,
+      "maxEnemies": 12,
+      "maxProjectiles": 27
+    },
+    {
+      "chapter": "corridor",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 38,
+      "seconds": 300,
+      "maxEnemies": 12,
+      "maxProjectiles": 20
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 18,
+      "seconds": 148,
+      "maxEnemies": 12,
+      "maxProjectiles": 59
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 21,
+      "seconds": 173,
+      "maxEnemies": 12,
+      "maxProjectiles": 37
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 250,
+        "g": 80,
+        "b": 80
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 25,
+      "seconds": 231,
+      "maxEnemies": 12,
+      "maxProjectiles": 68
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 43,
+      "seconds": 363,
+      "maxEnemies": 12,
+      "maxProjectiles": 65
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 37,
+      "seconds": 301,
+      "maxEnemies": 12,
+      "maxProjectiles": 54
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 1000,
+        "g": 0,
+        "b": 0
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 45,
+      "seconds": 388,
+      "maxEnemies": 12,
+      "maxProjectiles": 40
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 41,
+      "phase": "dead",
+      "highestWave": 51,
+      "seconds": 427,
+      "maxEnemies": 12,
+      "maxProjectiles": 56
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 123,
+      "phase": "dead",
+      "highestWave": 37,
+      "seconds": 286,
+      "maxEnemies": 12,
+      "maxProjectiles": 35
+    },
+    {
+      "chapter": "garden",
+      "attributes": {
+        "r": 2000,
+        "g": 500,
+        "b": 500
+      },
+      "seed": 73419,
+      "phase": "dead",
+      "highestWave": 44,
+      "seconds": 367,
+      "maxEnemies": 12,
+      "maxProjectiles": 34
+    }
+  ]
+}

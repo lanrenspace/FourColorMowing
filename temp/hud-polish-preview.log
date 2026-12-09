@@ -1,0 +1,23 @@
+HITBOXES [
+  { x: 990, y: 660, w: 126, h: 40, enabled: true },
+  { x: 1130, y: 660, w: 126, h: 40, enabled: true },
+  {
+    x: 1029.540584539816,
+    y: 170.45941546018392,
+    w: 75,
+    h: 75,
+    shape: 'circle',
+    enabled: false
+  },
+  {
+    x: 992.0509533433519,
+    y: 98.44250398503559,
+    w: 75,
+    h: 75,
+    shape: 'circle',
+    enabled: false
+  },
+  { x: 1107.5, y: 194, w: 110, h: 34, shape: 'capsule', enabled: true }
+]
+PASS: mode/capsule gap, locked skill hints, attack tap, two-finger hold/release/cancel, both skill clicks/cooldown, real kill fillRange, modal hiding, 0/full/new-wave fill fixtures, right-top buttons, safety margin.
+ERRORS []

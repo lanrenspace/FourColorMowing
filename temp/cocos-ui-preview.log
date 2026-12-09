@@ -1,0 +1,51 @@
+CONTEXT {"globals":["ongamepadconnected","ongamepaddisconnected","_CCSettings","CC_TEST","CC_EDITOR","CC_PREVIEW","CC_JSB","CC_DEV","CC_WECHAT","CC_XIAOMI","CC_ALIPAY","CC_BYTEDANCE","CC_OPPO","CC_VIVO","CC_HUAWEI","CC_MIGU","CC_HONOR","CC_COCOS_RUNTIME","CC_BUILD","CC_DEBUG","CC_MINIGAME","CC_RUNTIME_BASED","CC_SUPPORT_JIT","cc","ccwindow","CC_PHYSICS_BUILTIN","CC_PHYSICS_CANNON","CC_PHYSICS_AMMO"],"canvas":[{"id":"GameCanvas","rect":{"x":80,"y":115,"width":1280,"height":720,"top":115,"right":1360,"bottom":835,"left":80}}],"scene":[{"name":"FourColorGame","components":["FourColorGame"]},{"name":"PROFILER_NODE","components":[]}]}
+MODEL {
+  phase: 'lobby',
+  chapter: 'corridor',
+  wave: 0,
+  completed: 0,
+  money: 0,
+  waveKills: 0,
+  quota: 0,
+  points: 12,
+  hp: 100,
+  x: 640,
+  y: 370,
+  ratio: {
+    r: 0.36363636363636365,
+    g: 0.3181818181818182,
+    b: 0.3181818181818182
+  },
+  black: true,
+  enemies: [],
+  shots: 0,
+  autoAttack: true,
+  attackHeld: false,
+  fired: 0,
+  cooldowns: { bomb: 0, pulse: 0 },
+  waveSeconds: 0
+}
+BOXES [
+  { x: 962, y: 600, w: 126, h: 40, enabled: true },
+  { x: 1102, y: 600, w: 126, h: 40, enabled: true },
+  { x: 1043, y: 152, w: 72, h: 72, enabled: false },
+  { x: 1000, y: 48, w: 78, h: 78, enabled: false },
+  { x: 1128, y: 186, w: 118, h: 52, enabled: true }
+]
+TOUCH {"joy":{"x":232.00000000000003,"y":719},"fire":{"x":1267,"y":727},"move":{"x":292,"y":719},"simultaneousStart":{"phase":"battle","chapter":"corridor","wave":1,"completed":0,"money":0,"waveKills":0,"quota":6,"stock":["red","blue","redGuard"],"points":8,"hp":100,"x":687.8542515347851,"y":468.5564200989245,"ratio":{"r":0.3283582089552239,"g":0.3582089552238806,"b":0.31343283582089554},"black":true,"enemies":[{"id":1,"x":879.0209182014519,"y":468.5564200989245,"hp":99999908.00119403,"color":"r","kind":"shooter"}],"shots":1,"autoAttack":false,"attackHeld":true,"fired":3,"cooldowns":{"bomb":0,"pulse":0},"waveSeconds":1.6999999999999988},"simultaneousEnd":{"phase":"battle","chapter":"corridor","wave":1,"completed":0,"money":0,"waveKills":0,"quota":6,"stock":["red","blue","redGuard"],"points":8,"hp":100,"x":860.1042515347837,"y":468.5564200989245,"ratio":{"r":0.3283582089552239,"g":0.3582089552238806,"b":0.31343283582089554},"black":true,"enemies":[{"id":1,"x":879.0209182014519,"y":468.5564200989245,"hp":99999540.00597015,"color":"r","kind":"shooter"}],"shots":0,"autoAttack":false,"attackHeld":true,"fired":6,"cooldowns":{"bomb":0,"pulse":0},"waveSeconds":2.3499999999999965},"input":{"touchId":11,"attackTouchId":22,"joystick":{"origin":{"x":152.00000000000006,"y":116},"current":{"x":212.00000000000006,"y":116},"active":true},"buttons":[],"multi":true}}
+WIDE_METRICS {
+  canvas: { w: 844, h: 345 },
+  rect: {
+    x: 0,
+    y: 45.140625,
+    width: 844,
+    height: 344.859375,
+    top: 45.140625,
+    right: 844,
+    bottom: 390,
+    left: 0
+  },
+  ortho: 360
+}
+PASS: actual Creator mouse tap, mode switch, two-finger move/hold/release/cancel, shop pause/purchase/refresh, pause/settings, all main pages and safe area.
+ERRORS []

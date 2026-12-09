@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "prompts": {
+    ".ohmygame/media/generated/image-b84f9ce8-3a50-48c0-a289-331106723d56.jpg": "Create the actual reusable environment background texture for the lobby of an original mobile action roguelike called Four Color Mowing. Environment only. This full-bleed landscape image will be used directly behind separate live HTML UI and a separately composited existing floating white porcelain triangular prism logo. Stylized premium game environment illustration, dark midnight indigo and blue basalt, ancient geometric temple architecture, faceted block masonry, tasteful worn champagne-brass inlays, selected desaturated teal crystal illumination, small warm amber lamps. Three-quarter elevated view, with a monumental tall circular portal structure with a subdued blue-violet interior framing open empty air at 70% of the image width and 49% of the height. A round stepped stone plinth below it at the same x-coordinate, around 72% down, mostly contained within the middle vertical 75% of the image. Leave the space over the plinth empty for the game's separate hero logo to float there. Leftmost 42 percent quiet, dark, low-contrast atmospheric stone, very few details because chapter titles and buttons will be overlaid there live. Small low crystals around the far right edge, layered shadows and haze. Colors primarily ink navy #080F1D, indigo slate, soft muted cyan #6BA7AC, warm metal #BE955F. Cinematic but readable, no full scene neon wash, visually rich through dimensional geometry and light. No characters, no central gem, no typography, no interface, no frame, no icons, no mockup, no watermark. Edge to edge reusable art asset.",
+    ".ohmygame/media/generated/image-b2ed285e-3e0b-4169-a87a-23cf32fccdd8.jpg": "Create a single reusable game UI icon texture for an original mobile gem roguelike, for the live large BASIC ATTACK touch button. One clear centered glyph only: a bright ivory-white faceted dart of crystal pointing up-right, tapering to a sharp tip, with two short gold light streaks down-left behind it. The complete silhouette occupies the central 66 percent width and height in a square image. Readable at 45 pixels, with bold silhouette, broad polished porcelain facets and only a little warm champagne-gold rim light. Background is perfectly uniform very dark navy (#0C1423) extending edge to edge. No disc, ring, button or borders; the HTML UI will paint the button rim separately. No text, numbers, glow beyond the glyph, extra symbols, projectiles, texture behind it, mockup, watermark or visual clutter. This is a finished standalone glyph asset."
+  },
+  "previews": {},
+  "origins": {
+    ".ohmygame/media/generated/image-b84f9ce8-3a50-48c0-a289-331106723d56.jpg": "generated",
+    ".ohmygame/media/generated/image-b2ed285e-3e0b-4169-a87a-23cf32fccdd8.jpg": "generated",
+    ".ohmygame/local/references/image_8edb5f16.jpg": "uploaded",
+    ".ohmygame/local/references/image_b864d5a7.jpg": "uploaded",
+    ".ohmygame/local/references/image.png": "uploaded",
+    ".ohmygame/local/references/image (2).png": "uploaded",
+    ".ohmygame/local/references/d42dfc4a2f326661b937af8906aa4e2c.jpg": "uploaded",
+    ".ohmygame/local/references/image_1db8a5fe.jpg": "uploaded",
+    ".ohmygame/local/references/image_6bb64e55.jpg": "uploaded",
+    ".ohmygame/local/references/image_830bc9c8.jpg": "uploaded"
+  },
+  "purposes": {
+    ".ohmygame/media/generated/image-b84f9ce8-3a50-48c0-a289-331106723d56.jpg": "asset",
+    ".ohmygame/media/generated/image-b2ed285e-3e0b-4169-a87a-23cf32fccdd8.jpg": "asset",
+    ".ohmygame/local/references/image_8edb5f16.jpg": "reference",
+    ".ohmygame/local/references/image_b864d5a7.jpg": "reference",
+    ".ohmygame/local/references/image.png": "reference",
+    ".ohmygame/local/references/image (2).png": "reference",
+    ".ohmygame/local/references/d42dfc4a2f326661b937af8906aa4e2c.jpg": "reference",
+    ".ohmygame/local/references/image_1db8a5fe.jpg": "reference",
+    ".ohmygame/local/references/image_6bb64e55.jpg": "reference",
+    ".ohmygame/local/references/image_830bc9c8.jpg": "reference"
+  },
+  "sources": {},
+  "axes": {}
+}

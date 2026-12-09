@@ -1,0 +1,23 @@
+{
+  "name": "四色割草",
+  "outputName": "wechatgame",
+  "taskName": "wechatgame",
+  "platform": "wechatgame",
+  "buildPath": "project://build",
+  "debug": false,
+  "includeModules": ["base", "gfx-webgl", "3d", "2d", "graphics", "ui", "audio", "legacy-pipeline"],
+  "customPipeline": false,
+  "md5Cache": true,
+  "mainBundleCompressionType": "subpackage",
+  "startScene": "649391d0-70c2-45a1-9d52-86a8cc4e2af1",
+  "scenes": [
+    { "url": "db://assets/scenes/Main.scene", "uuid": "649391d0-70c2-45a1-9d52-86a8cc4e2af1" }
+  ],
+  "packages": {
+    "wechatgame": {
+      "orientation": "landscape",
+      "appid": "",
+      "separateEngine": false
+    }
+  }
+}

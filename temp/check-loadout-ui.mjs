@@ -1,0 +1,42 @@
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,writeFile,rm,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from 'node:assert/strict';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),profile=await mkdtemp(join(tmpdir(),'fourcolor-loadout-'));
+const chrome=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let ws;
+try{
+ let port='';for(let i=0;i<80&&!port;i++){await sleep(100);port=await readFile(join(profile,'DevToolsActivePort'),'utf8').then(s=>s.split(/\r?\n/)[0]).catch(()=>'');}
+ const targets=await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json());ws=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+ let seq=0;const pending=new Map(),errors=[];ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.id){pending.get(m.id)?.(m);pending.delete(m.id);}};
+ const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,m=>m.error?reject(Error(m.error.message)):resolve(m.result));ws.send(JSON.stringify({id,method,params}));});
+ const value=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
+ const wait=async expression=>{for(let i=0;i<120;i++){if(await value(expression))return;await sleep(200);}throw Error('timeout: '+expression);};
+ await send('Runtime.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ await send('Page.navigate',{url:'http://localhost:7456/?qaWave=1&qaLobby=1&qaBuild=1&ui=loadout'});await wait('!!globalThis.cc?.director?.getScene()');await sleep(1400);
+ await value(`document.querySelector('#view-select [data-device="Default"]').click();true`);await sleep(300);await value(`if(document.querySelector('#GameCanvas').width<document.querySelector('#GameCanvas').height)[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Rotate').click();true`);await sleep(300);
+ await value(`globalThis.qa=cc.director.getScene().children.flatMap(n=>n.components).find(c=>c.model&&c.renderer);cc.profiler.hideStats();true`);
+ await wait(`['rubyLens','verdantRotor','sapphirePrism','ivoryPlating','blackSeal','echoCore','wildfire','stillwater','quickstep','echoWard','fortune'].every(id=>qa.renderer.frames.has('build-'+id))`);
+ await value(`qa.model.phase='lobby';qa.model.profile.highestWave=70;for(const c of ['corridor','garden'])qa.model.profile.chapters[c].highestWave=70;qa.model.profile.points=20;qa.renderer.dismiss();qa.renderer.buildOpen=true;qa.renderer.buildTab='equipment';qa.renderer.dirty=true;qa.dirty=true`);await sleep(300);
+ await mkdir('docs/design/loadout-review',{recursive:true});
+ const capture=async name=>{await sleep(120);const clip=await value(`(()=>{const r=document.querySelector('#GameCanvas').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1}})()`);const s=await send('Page.captureScreenshot',{format:'png',clip});await writeFile('docs/design/loadout-review/'+name+'.png',Buffer.from(s.data,'base64'));};
+ const point=async(x,y)=>value(`(()=>{const c=document.querySelector('#GameCanvas'),r=c.getBoundingClientRect(),w=qa.content._uiProps.uiTransformComp.convertToWorldSpaceAR(new cc.Vec3(${x},${y},0)),p=qa.camera.worldToScreen(w);return {x:r.x+p.x/c.width*r.width,y:r.y+r.height-p.y/c.height*r.height}})()`);
+ const click=async(x,y)=>{const p=await point(x,y);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await sleep(35);await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});await sleep(100);};
+ const act=async expr=>{await value(expr);await value('qa.dirty=true');await sleep(90);};
+ const model=()=>value('qa.model.getSave()');
+ await capture('empty-loadout');
+ await click(207,246);assert.equal((await model()).profile.build.equipment[0],'rubyLens');
+ await click(520,454);assert.equal(await value('qa.renderer.loadoutSlot'),1);
+ await click(301,246);assert.equal((await model()).profile.build.equipment[1],'verdantRotor');await capture('equipment-equipped');
+ await click(799,454);assert.equal(await value('qa.renderer.loadoutSlot'),0);
+ await click(749,246);assert.equal((await model()).profile.build.charms[0],'wildfire');
+ await click(1030,454);assert.equal(await value('qa.renderer.loadoutSlot'),1);
+ const conflictBefore=await value(`qa.renderer.boxes.find(b=>b.x===832&&b.y===64)?.enabled`);assert.equal(conflictBefore,false,'same-group card disabled before selection');
+ await click(907,122);assert.equal((await model()).profile.build.charms[1],null,'risk group cannot stack');
+ await click(907,246);assert.equal((await model()).profile.build.charms[1],'stillwater');await capture('charms-equipped');
+ assert.ok((await value('qa.renderer.labels.filter(l=>l.node.active).map(l=>l.string)')).some(t=>t.includes('承伤+5%')),'risk charm downside shown');
+ await click(907,122);assert.equal((await model()).profile.build.charms[1],'stillwater','duplicate motion group prevented');await capture('charm-conflicts');
+ await click(908,548);assert.equal(await value('qa.renderer.buildTab'),'talent');await capture('talent-page');
+ await click(392,548);assert.equal(await value('qa.renderer.buildTab'),'equipment');
+ await click(1087,618);assert.equal(await value('qa.renderer.buildOpen'),false,'top back button');
+ console.log('ICON FRAMES',await value(`['rubyLens','verdantRotor','sapphirePrism','ivoryPlating','blackSeal','echoCore','wildfire','stillwater','quickstep','echoWard','fortune'].map(id=>[id,qa.renderer.frames.has('build-'+id)])`));
+ console.log('PASS: all user artwork imported; dual-page layout; 2 equipment/2 charm slots; true bonuses and risk downside; group exclusivity; existing talent tab; top return.');console.log('ERRORS',errors);assert.deepEqual(errors,[]);
+}finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});}

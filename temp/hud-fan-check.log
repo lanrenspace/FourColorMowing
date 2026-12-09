@@ -1,0 +1,522 @@
+
+> four-color-mowing@0.6.0 check
+> npm run typecheck && npm test && npm run test:build && npm run check:project
+
+
+> four-color-mowing@0.6.0 typecheck
+> tsc -p tsconfig.check.json --noEmit
+
+
+> four-color-mowing@0.6.0 test
+> tsx --test tests/*.test.ts
+
+TAP version 13
+# Subtest: 微信BGM等待首次用户点击，并在canplay前同步请求播放
+ok 1 - 微信BGM等待首次用户点击，并在canplay前同步请求播放
+  ---
+  duration_ms: 2.3479
+  type: 'test'
+  ...
+# Subtest: 音效预加载后原生播放，不在播放音效前 stop→play
+ok 2 - 音效预加载后原生播放，不在播放音效前 stop→play
+  ---
+  duration_ms: 0.9213
+  type: 'test'
+  ...
+# Subtest: 技能音效独立保留通道，不会被普攻或多次命中抢占
+ok 3 - 技能音效独立保留通道，不会被普攻或多次命中抢占
+  ---
+  duration_ms: 0.9864
+  type: 'test'
+  ...
+# Subtest: 静音设置、后台暂停及系统音频中断能够恢复
+ok 4 - 静音设置、后台暂停及系统音频中断能够恢复
+  ---
+  duration_ms: 0.7442
+  type: 'test'
+  ...
+# Subtest: 无播放回调会报告超时，异常通道不阻塞后续音效
+ok 5 - 无播放回调会报告超时，异常通道不阻塞后续音效
+  ---
+  duration_ms: 1.4357
+  type: 'test'
+  ...
+# Subtest: 析构释放固定播放器池及全局打断监听
+ok 6 - 析构释放固定播放器池及全局打断监听
+  ---
+  duration_ms: 0.4874
+  type: 'test'
+  ...
+# Subtest: 两个装备槽可替换卸下，锁定奖励及重复装备拒绝且不改变存档
+ok 7 - 两个装备槽可替换卸下，锁定奖励及重复装备拒绝且不改变存档
+  ---
+  duration_ms: 4.3904
+  type: 'test'
+  ...
+# Subtest: 符咒同组互斥，不同组可叠加，替换当前槽不会误判互斥
+ok 8 - 符咒同组互斥，不同组可叠加，替换当前槽不会误判互斥
+  ---
+  duration_ms: 0.4871
+  type: 'test'
+  ...
+# Subtest: 天赋有前置，每章三点总上限六点，洗点扣永久点并只退还实际学习数
+ok 9 - 天赋有前置，每章三点总上限六点，洗点扣永久点并只退还实际学习数
+  ---
+  duration_ms: 0.6802
+  type: 'test'
+  ...
+# Subtest: 战斗、暂停、商店和保留检查点的大厅都禁止修改构筑
+ok 10 - 战斗、暂停、商店和保留检查点的大厅都禁止修改构筑
+  ---
+  duration_ms: 4.6312
+  type: 'test'
+  ...
+# Subtest: 装备增伤不改变颜色权重，战技加成作用于真实技能伤害和冷却
+ok 11 - 装备增伤不改变颜色权重，战技加成作用于真实技能伤害和冷却
+  ---
+  duration_ms: 9.7615
+  type: 'test'
+  ...
+# Subtest: 甲片减伤方向正确，风险符咒增伤同时增加承伤，每波按最大生命回血
+ok 12 - 甲片减伤方向正确，风险符咒增伤同时增加承伤，每波按最大生命回血
+  ---
+  duration_ms: 2.2874
+  type: 'test'
+  ...
+# Subtest: 移速与攻速效果参与实际移动及普攻，手动方向保持优先
+ok 13 - 移速与攻速效果参与实际移动及普攻，手动方向保持优先
+  ---
+  duration_ms: 25.922
+  type: 'test'
+  ...
+# Subtest: 蓝色装备与天赋提高真实命中减速，黑曜装备只强化黑化伤害
+ok 14 - 蓝色装备与天赋提高真实命中减速，黑曜装备只强化黑化伤害
+  ---
+  duration_ms: 1.1212
+  type: 'test'
+  ...
+# Subtest: 金币词条应用于击杀奖励并取整，双击技能不会重复掉落
+ok 15 - 金币词条应用于击杀奖励并取整，双击技能不会重复掉落
+  ---
+  duration_ms: 0.9184
+  type: 'test'
+  ...
+# Subtest: 抵抗属性与装备词条叠加不突破声明上限，所有效果保持有限
+ok 16 - 抵抗属性与装备词条叠加不突破声明上限，所有效果保持有限
+  ---
+  duration_ms: 1.2071
+  type: 'test'
+  ...
+# Subtest: 章节解锁和检查点限制切章
+ok 17 - 章节解锁和检查点限制切章
+  ---
+  duration_ms: 3.8526
+  type: 'test'
+  ...
+# Subtest: 庭院敌人颜色与交叉抗性保持区别
+ok 18 - 庭院敌人颜色与交叉抗性保持区别
+  ---
+  duration_ms: 2.9862
+  type: 'test'
+  ...
+# Subtest: 不同章节的扇射子弹全场有效
+ok 19 - 不同章节的扇射子弹全场有效
+  ---
+  duration_ms: 3.0412
+  type: 'test'
+  ...
+# Subtest: 检查点只存已完成波的随机商店，战斗中金币不提前存入
+ok 20 - 检查点只存已完成波的随机商店，战斗中金币不提前存入
+  ---
+  duration_ms: 3.7539
+  type: 'test'
+  ...
+# Subtest: 两章70波合法，15波与十波Boss及旧布局仍在
+ok 21 - 两章70波合法，15波与十波Boss及旧布局仍在
+  ---
+  duration_ms: 5.1796
+  type: 'test'
+  ...
+# Subtest: 15波首通自动进16波，70波结算仅一次
+ok 22 - 15波首通自动进16波，70波结算仅一次
+  ---
+  duration_ms: 6.0971
+  type: 'test'
+  ...
+# Subtest: v1 v2 v3迁移保留永久成长和检查点
+ok 23 - v1 v2 v3迁移保留永久成长和检查点
+  ---
+  duration_ms: 1.5009
+  type: 'test'
+  ...
+# Subtest: 迁移先备份再写主键，失败保持原文
+ok 24 - 迁移先备份再写主键，失败保持原文
+  ---
+  duration_ms: 1.2067
+  type: 'test'
+  ...
+# Subtest: 旧Boss弹幕角度及后期扩容
+ok 25 - 旧Boss弹幕角度及后期扩容
+  ---
+  duration_ms: 0.3903
+  type: 'test'
+  ...
+# Subtest: 纯红算例：增伤、增幅及300红抗
+ok 26 - 纯红算例：增伤、增幅及300红抗
+  ---
+  duration_ms: 2.1715
+  type: 'test'
+  ...
+# Subtest: 混色逐色过抗，不能用平均抗性
+ok 27 - 混色逐色过抗，不能用平均抗性
+  ---
+  duration_ms: 1.2486
+  type: 'test'
+  ...
+# Subtest: 黑化仍保留红系数，修正算例为6408
+ok 28 - 黑化仍保留红系数，修正算例为6408
+  ---
+  duration_ms: 0.497
+  type: 'test'
+  ...
+# Subtest: 黑化保留三色词条，黑专属池与全局区不重复相加
+ok 29 - 黑化保留三色词条，黑专属池与全局区不重复相加
+  ---
+  duration_ms: 0.4264
+  type: 'test'
+  ...
+# Subtest: 黑化极差5个百分点包含边界，超过则不黑化
+ok 30 - 黑化极差5个百分点包含边界，超过则不黑化
+  ---
+  duration_ms: 1.8077
+  type: 'test'
+  ...
+# Subtest: 抗性截断：超过350无收益，负抗不产生未定义增伤
+ok 31 - 抗性截断：超过350无收益，负抗不产生未定义增伤
+  ---
+  duration_ms: 0.8824
+  type: 'test'
+  ...
+# Subtest: 技能混色：纯红玩家的闪电不自动黑化
+ok 32 - 技能混色：纯红玩家的闪电不自动黑化
+  ---
+  duration_ms: 0.2892
+  type: 'test'
+  ...
+# Subtest: 默认主色开局不黑化，均衡投资可黑化
+ok 33 - 默认主色开局不黑化，均衡投资可黑化
+  ---
+  duration_ms: 1.0554
+  type: 'test'
+  ...
+# Subtest: 蓝减攻速取最高并刷新2秒，黑化不吞效果
+ok 34 - 蓝减攻速取最高并刷新2秒，黑化不吞效果
+  ---
+  duration_ms: 1.7055
+  type: 'test'
+  ...
+# Subtest: 拒绝非法颜色权重和基础伤害
+ok 35 - 拒绝非法颜色权重和基础伤害
+  ---
+  duration_ms: 0.9398
+  type: 'test'
+  ...
+# Subtest: 炸弹命中并冷却，暂停不可释放
+ok 36 - 炸弹命中并冷却，暂停不可释放
+  ---
+  duration_ms: 4.6673
+  type: 'test'
+  ...
+# Subtest: 波只命中范围内敌人
+ok 37 - 波只命中范围内敌人
+  ---
+  duration_ms: 0.7918
+  type: 'test'
+  ...
+# Subtest: 未抽到技能无法释放，无目标不耗冷却
+ok 38 - 未抽到技能无法释放，无目标不耗冷却
+  ---
+  duration_ms: 0.7297
+  type: 'test'
+  ...
+# Subtest: 敌人从镜头外进入且按击杀配额逐批补充
+ok 39 - 敌人从镜头外进入且按击杀配额逐批补充
+  ---
+  duration_ms: 0.5499
+  type: 'test'
+  ...
+# Subtest: 默认自动开火，手动模式既不自行开火也不自动接敌
+ok 40 - 默认自动开火，手动模式既不自行开火也不自动接敌
+  ---
+  duration_ms: 7.3519
+  type: 'test'
+  ...
+# Subtest: 手动点按只发一次，长按共用自动模式攻速，松开停止
+ok 41 - 手动点按只发一次，长按共用自动模式攻速，松开停止
+  ---
+  duration_ms: 5.5967
+  type: 'test'
+  ...
+# Subtest: 连点与自动攻击不叠加攻速，冷却内点按可排队单发
+ok 42 - 连点与自动攻击不叠加攻速，冷却内点按可排队单发
+  ---
+  duration_ms: 3.702
+  type: 'test'
+  ...
+# Subtest: 手动仍有360射程限制和最近目标瞄准，移动优先
+ok 43 - 手动仍有360射程限制和最近目标瞄准，移动优先
+  ---
+  duration_ms: 1.1333
+  type: 'test'
+  ...
+# Subtest: 手动普攻仍选择360射程内最近的存活目标
+ok 44 - 手动普攻仍选择360射程内最近的存活目标
+  ---
+  duration_ms: 0.5133
+  type: 'test'
+  ...
+# Subtest: 暂停、商店、取消与模式切换清除长按和排队，不恢复幽灵射击
+ok 45 - 暂停、商店、取消与模式切换清除长按和排队，不恢复幽灵射击
+  ---
+  duration_ms: 1.8469
+  type: 'test'
+  ...
+# Subtest: 攻击控制为会话状态，不进入v4存档；恢复旧存档仍默认自动
+ok 46 - 攻击控制为会话状态，不进入v4存档；恢复旧存档仍默认自动
+  ---
+  duration_ms: 0.4863
+  type: 'test'
+  ...
+# Subtest: 扇形操作区115/75尺寸、135半径与24间距；安全区不影响摇杆
+ok 47 - 扇形操作区115/75尺寸、135半径与24间距；安全区不影响摇杆
+  ---
+  duration_ms: 2.5161
+  type: 'test'
+  ...
+# Subtest: 波次面板顶部16居中，右上按钮顶部20，最大安全区也不重叠
+ok 48 - 波次面板顶部16居中，右上按钮顶部20，最大安全区也不重叠
+  ---
+  duration_ms: 0.5343
+  type: 'test'
+  ...
+# Subtest: 击杀fillRange跟随击杀/配额，安全处理0配额、满额、换波和异常
+ok 49 - 击杀fillRange跟随击杀/配额，安全处理0配额、满额、换波和异常
+  ---
+  duration_ms: 0.7999
+  type: 'test'
+  ...
+# Subtest: 临时与永久货币、上限分别生效
+ok 50 - 临时与永久货币、上限分别生效
+  ---
+  duration_ms: 3.2986
+  type: 'test'
+  ...
+# Subtest: 商店只在战斗中主动打开，购买只能选所展示槽位
+ok 51 - 商店只在战斗中主动打开，购买只能选所展示槽位
+  ---
+  duration_ms: 2.5378
+  type: 'test'
+  ...
+# Subtest: 暂停冻结时间并清除移动
+ok 52 - 暂停冻结时间并清除移动
+  ---
+  duration_ms: 2.1016
+  type: 'test'
+  ...
+# Subtest: 检查点排除战斗中拾取的钱，恢复同波并保留商店
+ok 53 - 检查点排除战斗中拾取的钱，恢复同波并保留商店
+  ---
+  duration_ms: 4.4771
+  type: 'test'
+  ...
+# Subtest: 商店刷新递增到28金币，合上保留货架，清波后重置
+ok 54 - 商店刷新递增到28金币，合上保留货架，清波后重置
+  ---
+  duration_ms: 12.3265
+  type: 'test'
+  ...
+# Subtest: 中途交易随金币保存击杀数，恢复后只补足剩余配额
+ok 55 - 中途交易随金币保存击杀数，恢复后只补足剩余配额
+  ---
+  duration_ms: 7.2764
+  type: 'test'
+  ...
+# Subtest: 死亡清除临时成长且不重复发永久点
+ok 56 - 死亡清除临时成长且不重复发永久点
+  ---
+  duration_ms: 0.9718
+  type: 'test'
+  ...
+# Subtest: 永久红色成长影响真实伤害，模拟按种子确定
+ok 57 - 永久红色成长影响真实伤害，模拟按种子确定
+  ---
+  duration_ms: 5.1704
+  type: 'test'
+  ...
+# Subtest: 存档和碰撞验证边界
+ok 58 - 存档和碰撞验证边界
+  ---
+  duration_ms: 0.4358
+  type: 'test'
+  ...
+# Subtest: 玩家先自动接敌，超过360距离不会发射，进入攻击距离后才开火
+ok 59 - 玩家先自动接敌，超过360距离不会发射，进入攻击距离后才开火
+  ---
+  duration_ms: 8.1468
+  type: 'test'
+  ...
+# Subtest: 射手不限与玩家距离持续攻击，敌弹不继承玩家射程
+ok 60 - 射手不限与玩家距离持续攻击，敌弹不继承玩家射程
+  ---
+  duration_ms: 1.4163
+  type: 'test'
+  ...
+# Subtest: 冲锋者不限距离，远端立即预警并锁定冲锋方向
+ok 61 - 冲锋者不限距离，远端立即预警并锁定冲锋方向
+  ---
+  duration_ms: 3.7932
+  type: 'test'
+  ...
+# Subtest: 子弹末帧轨迹会在射程终点截断后再计算碰撞
+ok 62 - 子弹末帧轨迹会在射程终点截断后再计算碰撞
+  ---
+  duration_ms: 0.7762
+  type: 'test'
+  ...
+# Subtest: 攻击后坐、受击闪白和击碎特效由模拟事件触发，暂停不推进动画计时
+ok 63 - 攻击后坐、受击闪白和击碎特效由模拟事件触发，暂停不推进动画计时
+  ---
+  duration_ms: 1.8132
+  type: 'test'
+  ...
+# Subtest: 模拟器输出可消费的一次性音频事件
+ok 64 - 模拟器输出可消费的一次性音频事件
+  ---
+  duration_ms: 1.3446
+  type: 'test'
+  ...
+# Subtest: 新存档可写，已存在存档读写保留进度
+ok 65 - 新存档可写，已存在存档读写保留进度
+  ---
+  duration_ms: 2.7491
+  type: 'test'
+  ...
+# Subtest: 每次更新备份上一个有效状态，相同内容不重复写入
+ok 66 - 每次更新备份上一个有效状态，相同内容不重复写入
+  ---
+  duration_ms: 0.5266
+  type: 'test'
+  ...
+# Subtest: 损坏和未知版本不能静默覆盖，支持显式备份恢复
+ok 67 - 损坏和未知版本不能静默覆盖，支持显式备份恢复
+  ---
+  duration_ms: 1.1779
+  type: 'test'
+  ...
+# Subtest: 写入失败保留原有效存档，失败可重试
+ok 68 - 写入失败保留原有效存档，失败可重试
+  ---
+  duration_ms: 0.503
+  type: 'test'
+  ...
+# Subtest: 达成击杀目标立即进下一波且保留位置和冷却
+ok 69 - 达成击杀目标立即进下一波且保留位置和冷却
+  ---
+  duration_ms: 5.443
+  type: 'test'
+  ...
+# Subtest: 返回大厅保留已完成波，恢复为同一波开头
+ok 70 - 返回大厅保留已完成波，恢复为同一波开头
+  ---
+  duration_ms: 1.3657
+  type: 'test'
+  ...
+# Subtest: 设置独立于游戏存档
+ok 71 - 设置独立于游戏存档
+  ---
+  duration_ms: 1.4525
+  type: 'test'
+  ...
+# Subtest: 旧波型与Boss角度保留
+ok 72 - 旧波型与Boss角度保留
+  ---
+  duration_ms: 0.4428
+  type: 'test'
+  ...
+# Subtest: 敌弹没有玩家射程和固定寿命
+ok 73 - 敌弹没有玩家射程和固定寿命
+  ---
+  duration_ms: 2.3671
+  type: 'test'
+  ...
+# Subtest: 预览恢复来自已完成波，不把15波视为70波
+ok 74 - 预览恢复来自已完成波，不把15波视为70波
+  ---
+  duration_ms: 0.4459
+  type: 'test'
+  ...
+1..74
+# tests 74
+# suites 0
+# pass 74
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 989.4607
+
+> four-color-mowing@0.6.0 test:build
+> node --test tests/wechat-build.test.cjs
+
+TAP version 13
+# Subtest: imports a real exported AppID and keeps it after output removal
+ok 1 - imports a real exported AppID and keeps it after output removal
+  ---
+  duration_ms: 9.4804
+  type: 'test'
+  ...
+# Subtest: preview never replaces a saved real AppID with touristappid
+ok 2 - preview never replaces a saved real AppID with touristappid
+  ---
+  duration_ms: 4.0561
+  type: 'test'
+  ...
+# Subtest: environment override is explicit and preserves unrelated local settings
+ok 3 - environment override is explicit and preserves unrelated local settings
+  ---
+  duration_ms: 5.4333
+  type: 'test'
+  ...
+# Subtest: tourist fallback requires preview and is never persisted
+ok 4 - tourist fallback requires preview and is never persisted
+  ---
+  duration_ms: 4.4368
+  type: 'test'
+  ...
+# Subtest: explicit save imports an AppID changed in WeChat tools without changing normal precedence
+ok 5 - explicit save imports an AppID changed in WeChat tools without changing normal precedence
+  ---
+  duration_ms: 6.9211
+  type: 'test'
+  ...
+# Subtest: invalid environment or corrupt local config stops rather than silently overwriting
+ok 6 - invalid environment or corrupt local config stops rather than silently overwriting
+  ---
+  duration_ms: 4.8718
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 111.2521
+
+> four-color-mowing@0.6.0 check:project
+> node tools/check-project.cjs
+
+工程静态检查通过：15 个脚本，场景引用、资源UUID、微信横屏配置、纯逻辑边界。
+这是工程结构检查，不代表 Creator 导入、微信导出或真机运行已成功。

@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BLACK_RATIO, displayColor, resists, rgb } from '../assets/scripts/core/color';
+import { freshSave, newRun } from '../assets/scripts/core/progression';
+import { Game } from '../assets/scripts/core/simulation';
+import { RULES } from '../assets/scripts/core/balance';
+
+function frame(game: Game, count = 1): void {
+  for (let i = 0; i < count; i++) game.advance(RULES.fixedStep);
+}
+function lineUp(game: Game, offsets: number[]) {
+  const template = game.enemies[0];
+  game.enemies = offsets.map((x, i) => ({ ...template, id: 1000 + i, x: game.player.x + x, y: game.player.y,
+    hp: 10000, radius: 18, attackClock: 99, entering: false, resistance: resists(), slow: { amount: 0, remaining: 0 } })).reverse();
+  return [...game.enemies].reverse();
+}
+
+test('一发真实普攻按配比着色，依弹道顺序穿透且不重复命中', () => {
+  for (const [points, rendered, hits] of [
+    [rgb(3, 0, 1), [192, 0, 64], 1], [rgb(4, 3, 3), [102, 77, 77], 2],
+    [rgb(34, 33, 33), [87, 84, 84], 3], [rgb(1, 1, 1), [26, 26, 26], 4],
+  ] as const) {
+    const save = freshSave(); save.profile.attributes = points;
+    const game = new Game(save, 41); game.startRun(); game.setAutoAttack(false);
+    const enemies = lineUp(game, [65, 68, 130, 170, 220]);
+    game.requestAttack(); frame(game);
+    assert.deepEqual(displayColor(game.projectiles[0].ratio), rendered);
+    assert.equal(game.projectiles[0].pierces, hits - 1);
+    frame(game, 25);
+    assert.equal(game.stats.shots, 1);
+    assert.equal(game.numbers.length, hits);
+    assert.deepEqual(enemies.map(e => e.hp < 10000), enemies.map((_, i) => i < hits));
+    assert.equal(game.projectiles.length, 0);
+  }
+});
+
+test('同色普攻不能伤害免疫精英，补色后可打；战技遵循同样配比', () => {
+  const save = freshSave(); save.profile.attributes = rgb(3);
+  const game = new Game(save); game.startRun(); game.setAutoAttack(false);
+  const [enemy] = lineUp(game, [80]); enemy.immunity = 'r';
+  game.requestAttack(); frame(game, 8);
+  assert.equal(enemy.hp, 10000);
+  assert.equal(game.numbers[0].amount, 0);
+  assert.equal(game.stats.dealt, 0);
+  game.run.attributes.b = 1;
+  game.requestAttack(); frame(game, 20);
+  assert.ok(enemy.hp < 10000);
+  const hpAfterShot = enemy.hp;
+  game.run.skills.bomb = 1;
+  assert.equal(game.cast('bomb'), true);
+  assert.ok(enemy.hp < hpAfterShot);
+  assert.deepEqual(game.effects.find(e => e.kind === 'bomb')?.ratio, rgb(0.75, 0, 0.25));
+  game.run.attributes.g = 3; game.run.attributes.b = 3;
+  game.run.skills.pulse = 1;
+  assert.equal(game.cast('pulse'), true);
+  assert.equal(game.numbers.at(-1)?.black, true);
+});
+
+test('正式第15波刷出黑色首领，三色抗性等量并能发射黑弹', () => {
+  const save = freshSave(); save.checkpoint = { ...newRun(), completed: 14, wave: 14 };
+  const game = new Game(save, 41); assert.equal(game.resumeCheckpoint(), true);
+  const [boss] = game.enemies;
+  assert.equal(boss.color, 'k');
+  assert.deepEqual(boss.ratio, BLACK_RATIO);
+  assert.ok(boss.resistance.k > 0);
+  assert.equal(boss.resistance.r, boss.resistance.g);
+  assert.equal(boss.resistance.g, boss.resistance.b);
+  boss.entering = false; boss.warning = RULES.fixedStep;
+  frame(game);
+  const shot = game.projectiles.find(s => !s.ally);
+  assert.ok(shot);
+  assert.deepEqual(displayColor(shot.ratio), [26, 26, 26]);
+});

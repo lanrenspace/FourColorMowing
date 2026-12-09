@@ -1,0 +1,9 @@
+{
+  "left": "2e9c787781724f5bd634d31c21fb020b10b248f2a01f2a47d2fa4c79698ed343",
+  "currency": "b5cc07441a5ff464344c96338957740bb197169c9f8905e90811c8da84d5a45e",
+  "joystick": "5171d97acc542321d40c1f9d01130d2aa8305667a1f607345bfe985a3562a671",
+  "assets/scripts/FourColorGame.ts": "22e7734cc1b9130f1c67e14479c4d396fd90ed2b991a441d7dd12c64daf0c867",
+  "assets/scripts/presentation/WorldView3D.ts": "97634f2b726857c6796a58d1b374c3c68c850d0a12c1eb6b5e88bccf40999ade",
+  "assets/scenes/Main.scene": "43cb88e84aa6dd28a6aa53c8cd721d3a1904423baa01e37bfbf6bf846df1ee89",
+  "assets/scripts/core/simulation.ts": "2e0e2e7dd5b916c0868da5365cd9bd7a3860eb485fa3f7e37e55231ad32637a8"
+}

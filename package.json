@@ -1,0 +1,27 @@
+{
+  "name": "four-color-mowing",
+  "uuid": "7ef5c2e0-f69f-4bf2-90ed-afc38d8d415b",
+  "version": "0.6.0",
+  "private": true,
+  "creator": { "version": "3.8.8" },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
+    "check:project": "node tools/check-project.cjs",
+    "check": "npm run typecheck && npm test && npm run test:build && npm run check:project",
+    "balance": "tsx tools/balance.ts",
+    "balance:trial": "tsx tools/trial-balance.ts",
+    "balance:expedition": "tsx tools/expedition-balance.ts",
+    "audio:generate": "py -3 tools/generate-audio.py",
+    "build:wechat": "node tools/build-wechat.cjs",
+    "wechat:save": "node tools/build-wechat.cjs --save-appid",
+    "wechat:check": "node tools/build-wechat.cjs --dry-run",
+    "test:build": "node --test tests/wechat-build.test.cjs"
+  },
+  "devDependencies": {
+    "@cocos/creator-types": "3.8.8",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.6.3"
+  }
+}

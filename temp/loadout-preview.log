@@ -1,0 +1,15 @@
+ICON FRAMES [
+  [ 'rubyLens', true ],
+  [ 'verdantRotor', true ],
+  [ 'sapphirePrism', true ],
+  [ 'ivoryPlating', true ],
+  [ 'blackSeal', true ],
+  [ 'echoCore', true ],
+  [ 'wildfire', true ],
+  [ 'stillwater', true ],
+  [ 'quickstep', true ],
+  [ 'echoWard', true ],
+  [ 'fortune', true ]
+]
+PASS: all user artwork imported; dual-page layout; 2 equipment/2 charm slots; true bonuses and risk downside; group exclusivity; existing talent tab; top return.
+ERRORS []

@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "nodes": {
+    "fourcolor-ui-interactive": {
+      "x": 110,
+      "y": 290
+    },
+    "fourcolor-ui-layout": {
+      "x": 475,
+      "y": 290,
+      "width": 510,
+      "height": 475
+    },
+    "fourcolor-prototype-lobby": {
+      "x": 110,
+      "y": 850
+    },
+    "fourcolor-prototype-chapter-select": {
+      "x": 530,
+      "y": 850
+    },
+    "fourcolor-prototype-color-select": {
+      "x": 950,
+      "y": 850
+    },
+    "fourcolor-prototype-battle": {
+      "x": 1370,
+      "y": 850
+    },
+    "fourcolor-prototype-battle-manual": {
+      "x": 110,
+      "y": 1120
+    },
+    "fourcolor-prototype-shop": {
+      "x": 530,
+      "y": 1120
+    },
+    "fourcolor-prototype-shop-sold": {
+      "x": 950,
+      "y": 1120
+    },
+    "fourcolor-prototype-shop-poor": {
+      "x": 1370,
+      "y": 1120
+    },
+    "fourcolor-prototype-wave-unlocked": {
+      "x": 110,
+      "y": 1390
+    },
+    "fourcolor-prototype-growth-core": {
+      "x": 530,
+      "y": 1390
+    },
+    "fourcolor-prototype-growth-skills": {
+      "x": 950,
+      "y": 1390
+    },
+    "fourcolor-prototype-growth-guard": {
+      "x": 1370,
+      "y": 1390
+    },
+    "fourcolor-prototype-build-equipment": {
+      "x": 110,
+      "y": 1660
+    },
+    "fourcolor-prototype-build-charms": {
+      "x": 530,
+      "y": 1660
+    },
+    "fourcolor-prototype-build-talents": {
+      "x": 950,
+      "y": 1660
+    },
+    "fourcolor-prototype-pause": {
+      "x": 1370,
+      "y": 1660
+    },
+    "fourcolor-prototype-settings": {
+      "x": 110,
+      "y": 1930
+    },
+    "fourcolor-prototype-help": {
+      "x": 530,
+      "y": 1930
+    },
+    "fourcolor-prototype-tutorial": {
+      "x": 950,
+      "y": 1930
+    },
+    "fourcolor-prototype-tutorial-2": {
+      "x": 1370,
+      "y": 1930
+    },
+    "fourcolor-prototype-tutorial-3": {
+      "x": 110,
+      "y": 2200
+    },
+    "fourcolor-prototype-abandon": {
+      "x": 530,
+      "y": 2200
+    },
+    "fourcolor-prototype-rebirth": {
+      "x": 950,
+      "y": 2200
+    },
+    "fourcolor-prototype-save-warning": {
+      "x": 1370,
+      "y": 2200
+    },
+    "fourcolor-prototype-save-readonly": {
+      "x": 110,
+      "y": 2470
+    },
+    "fourcolor-prototype-death": {
+      "x": 530,
+      "y": 2470
+    },
+    "fourcolor-prototype-trial-clear": {
+      "x": 950,
+      "y": 2470
+    },
+    "fourcolor-prototype-expedition-clear": {
+      "x": 1370,
+      "y": 2470
+    }
+  },
+  "viewport": {
+    "x": -622.3272187631475,
+    "y": -418.9474400821165,
+    "zoom": 1.7411011265922482
+  },
+  "view": "canvas"
+}

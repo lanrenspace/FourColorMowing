@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2020", "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "experimentalDecorators": true, "useDefineForClassFields": false,
+    "skipLibCheck": true, "types": ["node"], "noEmit": true
+  },
+  "include": ["assets/scripts/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "node_modules/@cocos/creator-types/engine/**/*.d.ts", "temp/declarations/cc.env.d.ts"]
+}

@@ -1,0 +1,51 @@
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,writeFile,rm,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from 'node:assert/strict';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),profile=await mkdtemp(join(tmpdir(),'fourcolor-hud-fan-'));
+const chrome=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+let ws;try{
+ let port='';for(let i=0;i<80&&!port;i++){await sleep(100);port=await readFile(join(profile,'DevToolsActivePort'),'utf8').then(s=>s.split(/\r?\n/)[0]).catch(()=>'');}
+ const targets=await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json());ws=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+ let id=0;const pending=new Map(),errors=[];ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.id){pending.get(m.id)?.(m);pending.delete(m.id);}};
+ const send=(method,params={})=>new Promise((r,j)=>{const rid=++id;pending.set(rid,m=>m.error?j(Error(m.error.message)):r(m.result));ws.send(JSON.stringify({id:rid,method,params}));});
+ const value=async expression=>{const o=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(o.exceptionDetails)throw Error(o.exceptionDetails.exception?.description??o.exceptionDetails.text);return o.result.value;};
+ const wait=async e=>{for(let i=0;i<120;i++){if(await value(e))return;await sleep(200);}throw Error('Timed out '+e);};
+ await send('Runtime.enable');await send('Page.enable');await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ await send('Page.navigate',{url:'http://localhost:7456/?qaWave=1&qaLobby=1&ui=fan-hud'});await wait('!!globalThis.cc?.director?.getScene()');await sleep(1600);
+ await value(`document.querySelector('#view-select [data-device="Default"]').click();true`);await sleep(350);await value(`if(document.querySelector('#GameCanvas').width<document.querySelector('#GameCanvas').height)[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Rotate').click();true`);await sleep(300);
+ await value(`globalThis.qa=cc.director.getScene().children.flatMap(n=>n.components).find(c=>c.model&&c.renderer);cc.profiler.hideStats();qa.model.startRun();qa.model.waveSeconds=10;qa.model.enemies.forEach(e=>{e.attackClock=100;e.entering=false});true`);
+ const act=async e=>{await value(e);await value('qa.dirty=true');await sleep(100);};
+ const labels=()=>value(`qa.renderer.labels.filter(l=>l.node.active).map(l=>l.string)`);
+ const snap=()=>value('qa.model.snapshot()');
+ const point=async(x,y)=>value(`(()=>{const c=document.querySelector('#GameCanvas'),r=c.getBoundingClientRect(),w=qa.content._uiProps.uiTransformComp.convertToWorldSpaceAR(new cc.Vec3(${x},${y},0)),p=qa.camera.worldToScreen(w);return {x:r.x+p.x/c.width*r.width,y:r.y+r.height-p.y/c.height*r.height}})()`);
+ const click=async(x,y)=>{const p=await point(x,y);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await sleep(35);await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});await sleep(90);};
+ await mkdir('docs/design/hud-polish-review',{recursive:true});
+ const capture=async name=>{await sleep(100);const clip=await value(`(()=>{const r=document.querySelector('#GameCanvas').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1}})()`);const r=await send('Page.captureScreenshot',{format:'png',clip});await writeFile('docs/design/hud-polish-review/'+name+'.png',Buffer.from(r.data,'base64'));};
+ await capture('auto');assert.ok((await labels()).includes('自动开火'));
+ for(const text of await labels())assert.ok(!/自动接敌|自动瞄准|商店解锁/.test(text),text);
+ const a={x:1162.5,y:112.5},bomb={x:a.x+Math.cos(3*Math.PI/4)*135,y:a.y+Math.sin(3*Math.PI/4)*135},pulse={x:a.x+Math.cos(170*Math.PI/180)*135,y:a.y+Math.sin(170*Math.PI/180)*135};
+ await click(a.x,211);assert.equal((await snap()).autoAttack,false);assert.ok((await labels()).includes('手动瞄准'));
+ await act(`qa.model.enemies=qa.model.enemies.slice(0,1);Object.assign(qa.model.enemies[0],{x:qa.model.player.x+200,y:qa.model.player.y,hp:1e8,maxHp:1e8,attackClock:100,entering:false});qa.model.spawned=qa.model.killQuota`);
+ const count=(await snap()).fired;await click(a.x,182);await click(a.x-55,194);assert.equal((await snap()).autoAttack,false,'gap and capsule transparent corner do not toggle');assert.equal((await snap()).fired,count,'gap does not shoot');
+ const before=await snap();await click(bomb.x,bomb.y);assert.equal(await value('qa.renderer.skillHint.key'),'bomb');assert.equal((await snap()).cooldowns.bomb,0);assert.equal((await snap()).money,before.money);assert.ok((await labels()).some(t=>t.includes('炸弹未解锁')));await capture('locked-hint');
+ await click(pulse.x,pulse.y);assert.equal(await value('qa.renderer.skillHint.key'),'pulse');await sleep(2150);assert.ok(!(await labels()).some(t=>t.includes('未解锁')),'hint expires');
+ await click(a.x,a.y);assert.equal((await snap()).fired,count+1,'new attack position fires once');
+ const joy=await point(152,116),fire=await point(a.x,a.y),move=await point(212,116);
+ const touch=async(type,points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([id,p])=>({id,...p,radiusX:5,radiusY:5,force:1}))});
+ await touch('touchStart',[[11,joy],[22,fire]]);await touch('touchMove',[[11,move],[22,fire]]);const start=await snap();await sleep(500);const end=await snap();assert.ok(end.x>start.x+10);assert.ok(end.fired>start.fired);await touch('touchEnd',[]);await sleep(80);const released=await snap();await sleep(350);assert.equal((await snap()).fired,released.fired);assert.equal((await snap()).x,released.x);
+ await touch('touchStart',[[33,fire]]);await sleep(50);await touch('touchCancel',[]);await sleep(50);const cancelled=(await snap()).fired;await sleep(300);assert.equal((await snap()).fired,cancelled);
+ await act(`qa.model.run.skills={bomb:1,pulse:1};qa.model.cooldowns={bomb:0,pulse:0};qa.renderer.skillHint=null;Object.assign(qa.model.enemies[0],{x:qa.model.player.x+100,y:qa.model.player.y,attackClock:100})`);
+ const skillCount=await value('qa.model.stats.skills');await click(bomb.x,bomb.y);assert.ok((await snap()).cooldowns.bomb>0);assert.equal(await value('qa.model.stats.skills'),skillCount+1);const cd=(await snap()).cooldowns.bomb;await click(bomb.x,bomb.y);assert.equal(await value('qa.model.stats.skills'),skillCount+1);assert.ok((await snap()).cooldowns.bomb<cd);await capture('cooldown');
+ await act('qa.model.cooldowns.pulse=0;qa.model.enemies[0].hp=1');await click(pulse.x,pulse.y);assert.equal((await snap()).waveKills,1);assert.ok(Math.abs(await value('qa.renderer.killProgress.fillRange')-1/(await snap()).quota)<1e-8,'real skill kill updates actual Sprite fill');await capture('kill-progress');
+ const layout=await value('qa.renderer.boxes.map(b=>({x:b.x,y:b.y,w:b.w,h:b.h,shape:b.shape,enabled:b.enabled}))');console.log('HITBOXES',layout);
+ await click(1053,680);assert.equal((await snap()).phase,'shop');assert.equal(await value('qa.renderer.killProgress.node.active'),false,'modal hides fill');const time=(await snap()).waveSeconds;await sleep(200);assert.equal((await snap()).waveSeconds,time);await click(623,194);assert.equal((await snap()).phase,'battle');assert.equal(await value('qa.renderer.killProgress.node.active'),true);
+ await click(1193,680);assert.equal((await snap()).phase,'paused');await click(640,375);assert.equal((await snap()).phase,'battle');assert.equal((await snap()).attackHeld,false);
+ // Explicit UI fixtures for boundary fill states, not an artificial gameplay completion claim.
+ await act(`qa.savedAdvance=qa.model.advance;qa.model.advance=()=>{};qa.model.waveSeconds=10;qa.model.run.waveKills=0`);assert.equal(await value('qa.renderer.killProgress.fillRange'),0);
+ await act(`qa.model.run.waveKills=qa.model.killQuota`);assert.equal(await value('qa.renderer.killProgress.fillRange'),1);await capture('progress-full');
+ await act(`qa.model.run.waveKills=0;qa.model.run.wave=2;qa.model.waveTarget=9`);assert.equal(await value('qa.renderer.killProgress.fillRange'),0);assert.ok((await labels()).includes('第 2 / 70 波'));
+ await act('qa.model.cooldowns={bomb:0,pulse:0};qa.model.setAutoAttack(false)');await capture('manual');
+ await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:false});await value(`(()=>{const c=document.querySelector('#GameCanvas');for(let n=c.parentElement;n&&n!==document.body;n=n.parentElement){n.style.width='844px';n.style.height='390px';n.style.maxWidth='none';n.style.maxHeight='none';}cc.view.setFrameSize(844,390);return true})()`);await sleep(250);await act(`qa.safeMargin=230;qa.model.phase='battle'`);await capture('safe-area');
+ const actual=await value('({frame:qa.renderer.killProgress.fillRange,boxes:qa.renderer.boxes.map(b=>({x:b.x,y:b.y,w:b.w,h:b.h})),joystick:qa.joystick.origin})');assert.ok(actual.boxes.every(b=>b.x>=0&&b.x+b.w<=1280&&b.y>=0&&b.y+b.h<=720));
+ console.log('PASS: mode/capsule gap, locked skill hints, attack tap, two-finger hold/release/cancel, both skill clicks/cooldown, real kill fillRange, modal hiding, 0/full/new-wave fill fixtures, right-top buttons, safety margin.');console.log('ERRORS',errors);assert.deepEqual(errors,[]);
+}finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});}

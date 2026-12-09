@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>四色割草 · 晶核遗迹完整 UI 预览</title>
+<style>
+:root{
+  color-scheme:dark;
+  --cream:#f9ecd7;
+  --muted:#adb8ca;
+  --gold:#f1c98a;
+  --brass:#8f7757;
+  --bevel:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+  font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -25%,#22334a 0%,#111a28 52%,#090e17 90%);color:var(--cream);min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid #fff0b4;outline-offset:4px}
+button:disabled{cursor:default;opacity:.54}
+.app{width:min(1336px,100%);margin:auto;padding:24px 28px 16px}
+.toolbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;margin-bottom:19px}
+.brand{display:flex;align-items:center;gap:11px;white-space:nowrap}
+.brand img{width:37px;height:37px;object-fit:contain}
+.brand strong{font-size:17px;letter-spacing:.14em}
+.brand small{color:var(--muted);font-size:12px;margin-left:8px}
+.tabs{display:flex;gap:3px;padding:4px;border:1px solid #354457;background:#0d1522;border-radius:8px}
+.tabs button,.screen-fit{border:0;background:transparent;padding:8px 17px;border-radius:4px;color:var(--muted);font-size:13px;white-space:nowrap}
+.tabs button:hover,.screen-fit:hover{color:var(--cream);background:#223149}
+.tabs button[aria-selected=true]{color:var(--gold);background:#34313a;box-shadow:inset 0 0 0 1px #6c604e}
+.screen-fit{justify-self:end;border:1px solid #46556b}
+.screen-fit[aria-pressed=true]{color:var(--gold);border-color:var(--brass)}
+.frame{position:relative;aspect-ratio:16/9;overflow:hidden;background:#0a121f;outline:1px solid #526174;border-radius:8px;box-shadow:0 24px 70px #05080fba}
+.stage{position:absolute;top:0;left:0;width:1280px;height:720px;transform-origin:top left;isolation:isolate;overflow:hidden;--left:34px;--right:34px}
+.stage.safe{--left:112px;--right:112px}
+.world,.atmosphere,.scene{position:absolute;inset:0}
+.world{width:100%;height:100%;display:block}
+.atmosphere{pointer-events:none;background:linear-gradient(180deg,#07101cdd 0%,#0a11182c 23%,transparent 44%,#07111f1a 72%,#07101cbb 100%),radial-gradient(ellipse at center,transparent 44%,#060f1d78 100%)}
+.scene[hidden],.layer[hidden],.notice[hidden],.phone-edge[hidden]{display:none}
+.scene{pointer-events:none}
+.scene button,.scene [data-joystick],.scene .layer{pointer-events:auto}
+.top-left,.top-right,.combat-controls,.joystick{position:absolute}
+.top-left{top:30px;left:var(--left);display:flex;align-items:center;gap:13px;padding:10px 16px 10px 10px;background:linear-gradient(115deg,#101d2ff5,#0a1322e6);border:1px solid #596577;border-top-color:#ac9167;clip-path:var(--bevel)}
+.crest{width:66px;height:66px;display:grid;place-items:center;background:linear-gradient(145deg,#354156,#172437 54%,#0b1323);border:1px solid #a58963;clip-path:var(--bevel);box-shadow:inset 0 0 0 4px #131d2b}
+.crest img{width:46px;height:46px;object-fit:contain}
+.vitals{width:233px;text-shadow:0 2px 3px #0e0716}
+.hp-caption{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#eeb09e;font-weight:700;margin:2px 0 6px}
+.hp-caption b{font-size:18px;font-variant-numeric:tabular-nums;color:#fff1dd}
+.hp{height:15px;padding:2px;border:1px solid #946264;border-radius:3px;background:#241922;box-shadow:0 2px 0 #060c16}
+.hp>i,.quota>i{display:block;height:100%;border-radius:2px}
+.hp>i{background:linear-gradient(#ffa58c 0 32%,#e46a72 33% 100%);box-shadow:0 0 12px #f1515155}
+.statline{display:flex;align-items:center;gap:14px;margin-top:9px}
+.money{display:inline-flex;gap:5px;align-items:center;color:#ffce82;font-weight:800;font-variant-numeric:tabular-nums;font-size:19px}
+.money img{width:23px;height:23px;object-fit:contain}
+.mix{display:inline-flex;align-items:center;overflow:hidden;width:72px;height:6px;border-radius:3px;box-shadow:0 0 0 1px #eee1ff36}
+.mix i{height:100%;background:var(--tint)}
+.top-right{top:30px;right:var(--right);display:flex;align-items:flex-start;gap:9px;text-shadow:0 2px 3px #060b14}
+.wave-card{width:174px;padding:8px 14px 10px;border:1px solid #596577;border-top-color:#ac9167;background:linear-gradient(120deg,#122135f7,#0b1525ed);clip-path:var(--bevel)}
+.wave-head,.wave-sub{display:flex;align-items:baseline;justify-content:space-between}
+.wave-head{font-size:16px;color:#c7d5e7}
+.wave-head b{font-size:28px;letter-spacing:-.05em;color:var(--cream);font-variant-numeric:tabular-nums}
+.wave-head b span{font-size:17px;color:var(--muted);letter-spacing:0}
+.wave-sub{color:var(--muted);font-size:14px;margin:1px 0 5px}
+.wave-sub b{color:var(--gold);font-variant-numeric:tabular-nums}
+.quota{height:5px;background:#2a374c;border-radius:3px}
+.quota>i{background:linear-gradient(90deg,#b67d55,#f6d297)}
+.small-action,.close{height:53px;min-width:53px;border:1px solid #64768b;background:linear-gradient(#27384f,#121e31);box-shadow:0 3px 0 #070d17,inset 0 1px #bbcad436;border-radius:6px;font-weight:750}
+.small-action:hover,.close:hover{border-color:var(--gold);background:#2a3b53}
+.shop-open{width:84px;color:#f9c981;display:flex;align-items:center;justify-content:center;gap:4px}
+.shop-open img{width:23px;height:23px;object-fit:contain}
+.pause-glyph{display:inline-flex;gap:5px}
+.pause-glyph i{width:4px;height:17px;border-radius:1px;background:currentColor}
+.joystick{left:calc(var(--left) + 34px);bottom:53px;width:132px;height:132px;touch-action:none;border:2px solid #8da7be92;border-radius:50%;background:radial-gradient(circle,#36566a33 47%,#102237ae 48%,#101d2b45 71%);box-shadow:0 0 0 6px #070e1b90,inset 0 0 0 7px #1c2d3da6;display:grid;place-items:center}
+.joystick:before,.joystick:after{content:"";position:absolute;inset:7px 62px;border-block:5px solid #a4c5d780;pointer-events:none}
+.joystick:after{transform:rotate(90deg)}
+.stick{width:60px;height:60px;border-radius:50%;border:2px solid #cce0e8;background:radial-gradient(circle at 34% 26%,#7b9bab,#3d586d 46%,#172b3e 77%);box-shadow:0 5px 0 #090f1ca8,inset 0 0 0 5px #25415688,0 0 18px #bde2f038;display:grid;place-items:center;pointer-events:none}
+.stick b{width:17px;height:17px;background:linear-gradient(135deg,#f9fcf9 50%,#a3c7d0 50%);transform:rotate(45deg);border-radius:2px;box-shadow:0 0 10px #ddf6fc75}
+.combat-controls{right:calc(var(--right) + 13px);bottom:48px;width:254px;height:190px}
+.attack,.skill{position:absolute;display:grid;place-items:center;padding:0;border:2px solid var(--accent);border-radius:50%;transition:transform .13s}
+@media(hover:hover){.attack:hover,.skill:hover{transform:translateY(-3px)}}
+.attack:active,.skill:active{transform:scale(.94)}
+.attack{
+  --accent:#f9d594;
+  right:0;bottom:0;width:118px;height:118px;
+  touch-action:none;user-select:none;-webkit-touch-callout:none;
+  isolation:isolate;
+  background:radial-gradient(circle at 44% 40%,#26364a,#142032 63%,#101722 72%);
+  box-shadow:0 5px 0 #080d16,inset 0 0 0 5px #222735,inset 0 0 0 7px #b991617a,0 0 24px #e5a05b44;
+}
+.attack:active{background:radial-gradient(circle at 44% 40%,#455570,#26334a 61%,#111c2f 74%)}
+.attack-mark{
+  width:100px;height:100px;object-fit:contain;pointer-events:none;
+  mix-blend-mode:screen;mask-image:radial-gradient(closest-side,#000 84%,transparent 100%);
+}
+.attack .control-name{font-size:19px;color:#f8dfae}
+.attack-mode{position:absolute;right:0;top:0;width:118px;height:52px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 6px;border:1px solid #667990;border-radius:6px;background:linear-gradient(#22324a,#121f32);color:#d4e1f1;font-size:20px;font-weight:800;box-shadow:0 3px 0 #080e19}
+.attack-mode .mode-dot{width:8px;height:8px;border-radius:50%;background:#aebdcd;flex:none}
+.attack-mode:hover{border-color:var(--gold)}
+.attack-mode[aria-pressed=true]{border-color:#c49864;color:#ffe1aa;background:linear-gradient(#3d393b,#202635)}
+.attack-mode[aria-pressed=true] .mode-dot{background:#ffcb81;box-shadow:0 0 9px #ffbd70a8}
+.mode-icon{font-size:20px;color:#cedeeb}
+.skill{--accent:#76dabb;left:7px;bottom:0;width:78px;height:78px;background:radial-gradient(circle at 40% 36%,#264b44,#102133 74%);box-shadow:0 5px 0 #080d16,inset 0 0 0 5px #0e1c2ab8}
+.skill.bomb{--accent:#e59e83;left:48px;top:18px;bottom:auto;width:72px;height:72px;background:radial-gradient(circle at 40% 36%,#563741,#1f2131 76%);box-shadow:0 5px 0 #080d16,inset 0 0 0 5px #1b1d2db8}
+.skill img{width:60%;height:60%;object-fit:contain}
+.control-name{position:absolute;top:calc(100% + 7px);white-space:nowrap;color:#f1e9ed;text-shadow:0 2px 3px #070511;font-size:16px;font-weight:800;pointer-events:none}
+.skill-key{display:grid;place-items:center;position:absolute;left:3px;top:1px;width:21px;height:21px;background:#21192f;border:1px solid #7d6f88;border-radius:4px;font-size:12px;color:#e3d6ec}
+.skill-state{position:absolute;inset:4px;border-radius:50%;display:grid;place-items:center;background:#101021c9;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+.skill-state:empty{display:none}
+.skill[data-locked=true]{border-color:#938091}
+.skill[data-locked=true] .skill-state{font-size:12px;background:#130f1eaa;color:#e1d5e0;place-items:end center;padding-bottom:9px}
+.notice{position:absolute;top:130px;left:50%;transform:translateX(-50%);padding:10px 21px;border-block:1px solid #a77958;background:linear-gradient(90deg,transparent,#251728 15% 85%,transparent);color:#ffe0aa;font-size:19px;font-weight:800;white-space:nowrap}
+.layer{position:absolute;inset:0;display:grid;place-items:center;background:#070e18c4;z-index:3}
+.panel{
+  width:912px;padding:27px 31px 28px;
+  background:radial-gradient(ellipse at 50% 0%,#263950,#142135 50%,#0c1627 100%);
+  border:1px solid var(--brass);border-top-color:#d7b47f;border-radius:11px;
+  box-shadow:0 9px 0 #070e19,0 18px 80px #0009,inset 0 0 0 5px #101b2b,inset 0 0 0 6px #57647a;
+}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.heading h2{margin:0;color:var(--cream);font-size:34px;letter-spacing:.07em}
+.heading p{margin:5px 0 0;color:#bfcbdc;font-size:16px}
+.wallet{display:flex;align-items:center;gap:12px}
+.wallet .money{font-size:25px;padding:8px 13px;background:#101b2b;border:1px solid #827054;clip-path:var(--bevel)}
+.close{font-size:26px;color:#e0e7f0}
+.offers{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:23px 0 12px}
+.offer{
+  --accent:#efbc85;
+  position:relative;min-width:0;padding:12px 17px 15px;
+  background:linear-gradient(155deg,#24354a,#101c2d 73%);
+  border:1px solid #566981;border-top:2px solid var(--accent);
+  border-radius:5px;box-shadow:0 4px 0 #0a1320;
+}
+.offer-icon{
+  height:102px;display:grid;place-items:center;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--accent) 22%,transparent),transparent 64%);
+}
+.offer-icon::before{
+  content:"";position:absolute;width:64px;height:64px;
+  border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);
+  transform:rotate(45deg);border-radius:4px;pointer-events:none;
+}
+.offer img{position:relative;width:80px;height:80px;object-fit:contain;filter:drop-shadow(0 6px 9px #07101ea4)}
+.offer small{color:var(--accent);font-size:15px}
+.offer h3{font-size:24px;letter-spacing:.04em;margin:5px 0}
+.offer p{font-size:16px;color:#c2cfdf;margin:4px 0 14px;min-height:22px;white-space:nowrap}
+.offer[data-sold=true]{--accent:#8193a8;background:#101d2d}
+.offer[data-sold=true] img{filter:saturate(.24);opacity:.65}
+.action{min-height:52px;padding:0 17px;border:1px solid #64778b;border-radius:5px;background:linear-gradient(#283a51,#17263a);box-shadow:0 4px 0 #090f1c;font-size:18px;font-weight:800}
+.action:hover:not(:disabled){border-color:#f1c58e;filter:brightness(1.14)}
+.action.primary{background:linear-gradient(#f9d8a2,#d9a566);border-color:#ffe2ad;color:#231c19;box-shadow:0 4px 0 #85603f,inset 0 1px #fff0bd;font-weight:900}
+.offer button{width:100%;min-height:45px;color:var(--gold);font-size:16px}
+.shop-feedback{display:block;min-height:24px;font-size:14px;color:var(--gold)}
+.footer-actions{display:flex;align-items:center;gap:12px;border-top:1px solid #465870;padding-top:16px}
+.footer-actions .primary{margin-left:auto;min-width:215px}
+.pause,.growth{width:512px}
+.pause .action{display:block;width:100%;margin-top:14px;text-align:center}
+.pause .heading{margin-bottom:18px}
+.lobby{background:#0a1321}
+.lobby-backdrop,.lobby::before{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lobby-backdrop{object-fit:cover;object-position:50% 54%}
+.lobby::before{content:"";z-index:1;background:linear-gradient(90deg,#08111ef5,#0b1523c4 30%,#0b15232e 55%,transparent 75%),linear-gradient(0deg,#0a1425bf,transparent 32%)}
+.lobby-main{position:absolute;z-index:2;inset:44px var(--right) 49px calc(var(--left) + 24px);display:flex;flex-direction:column;align-items:flex-start}
+.lobby-title{display:block;width:396px;height:auto;margin:0 0 18px -9px}
+.chapter-card{width:401px;padding:24px 24px 22px;border:1px solid #60718a;border-top-color:#b59766;background:linear-gradient(120deg,#142236ed,#0d192be8);clip-path:var(--bevel)}
+.chapter-label{font-size:16px;color:var(--gold);font-weight:800;letter-spacing:.13em}
+.lobby h1{font-size:46px;line-height:1.15;margin:9px 0 12px;letter-spacing:.04em;color:var(--cream);text-shadow:0 3px 0 #0a1320}
+.lobby p{font-size:18px;margin:4px 0 9px;color:#c2cfe0}
+.chapter-progress{height:5px;background:#303f54;overflow:hidden;border-radius:2px}
+.chapter-progress i{display:block;height:100%;background:linear-gradient(90deg,#aa8657,#f3c785)}
+.chapter-picker{display:flex;gap:8px;margin-top:19px}
+.chapter-picker button{flex:1 1 0;font-size:16px;min-height:46px;padding:0 8px}
+.chapter-picker button[aria-pressed=true]{color:#ffe1ae;border-color:#c6a271;background:linear-gradient(#3c3b43,#262c3c)}
+.lobby-buttons{display:flex;gap:11px;align-items:center;margin-top:auto}
+.lobby-buttons .primary{min-width:230px;min-height:63px;font-size:24px}
+.core-art{width:365px;height:365px;object-fit:contain;position:absolute;z-index:1;left:52.5%;top:13%;filter:drop-shadow(0 20px 32px #12162f80)}
+.points{position:absolute;right:0;top:0;display:flex;align-items:center;gap:6px;padding:8px 12px;background:#101c2dec;border:1px solid #83829b;border-radius:5px;font-size:18px}
+.points img{width:29px;height:29px;object-fit:contain}
+.growth p{color:#d8c8d9;line-height:1.6;font-size:17px}
+.growth .action{min-width:130px}
+.phone-edge{position:absolute;top:16px;right:18px;width:84px;height:34px;border-radius:17px;border:1px dashed #ead5c275;background:#160c1ac2;color:#e1cad6;font-size:11px;place-items:center;display:grid;pointer-events:none;z-index:4}
+.preview-note{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;margin:13px 0 0;line-height:1.5}
+.preview-note kbd{font:inherit;color:#f6d2a5}
+@media(max-width:710px){.app{padding:13px 10px}.toolbar{grid-template-columns:1fr auto;gap:8px;margin-bottom:11px}.tabs{grid-row:2;grid-column:1/-1;justify-content:center}.brand small{display:none}.preview-note{font-size:11px}.preview-note .keys{display:none}}
+@media(max-height:550px) and (orientation:landscape){
+  .app{width:min(calc((100dvh - 87px)*16/9 + 24px),100%);padding:8px 12px}
+  .toolbar{margin-bottom:9px}
+  .preview-note{margin-top:7px}
+  .skill::after{content:"";position:absolute;inset:50% auto auto 50%;width:104px;height:104px;border-radius:50%;transform:translate(-50%,-50%)}
+  .attack-mode::after{content:"";position:absolute;inset:-13px 0}
+}
+@media(prefers-reduced-motion:reduce){.attack,.skill{transition:none}}
+</style>
+<link rel="stylesheet" href="full-ui.css">
+</head>
+<body>
+<main class="app">
+  <header class="toolbar">
+    <div class="brand"><img src="../../../assets/resources/art/icons/core.png" alt=""><div><strong>四色割草</strong><small>完整 UI 预览</small></div></div>
+    <nav class="tabs" aria-label="原型页面" role="tablist">
+      <button type="button" role="tab" aria-selected="false" aria-controls="lobby" data-screen="lobby">大厅</button>
+      <button type="button" role="tab" aria-selected="true" aria-controls="battle" data-screen="battle">战斗 HUD</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="shop" data-screen="shop">局内商店</button>
+    </nav>
+    <div class="review-nav"><label for="reviewScreen">查看完整原型</label><select id="reviewScreen" aria-label="选择要查看的 UI 页面"></select></div>
+    <button type="button" class="screen-fit" id="safeToggle" aria-pressed="false">模拟安全区</button>
+  </header>
+  <div class="frame" id="frame">
+    <div class="stage" id="stage">
+      <canvas class="world" id="world" width="1280" height="720" aria-hidden="true"></canvas>
+      <div class="atmosphere"></div>
+      <section class="scene" id="battle" aria-label="战斗 HUD">
+        <div class="top-left">
+          <div class="crest"><img src="../../../assets/resources/art/icons/core.png" alt=""></div>
+          <div class="vitals">
+            <div class="hp-caption"><span>生命</span><b>78 / 100</b></div>
+            <div class="hp"><i style="width:78%"></i></div>
+            <div class="statline">
+              <span class="money"><img src="../../../assets/resources/art/icons/coin.png" alt="金币"><span id="battleCoins">26</span></span>
+              <span class="mix" title="三色占比：红 44%，绿 34%，蓝 22%" aria-label="三色占比：红 44%，绿 34%，蓝 22%"><i style="width:44%;--tint:#f37d77"></i><i style="width:34%;--tint:#78deb4"></i><i style="width:22%;--tint:#88a9f4"></i></span>
+            </div>
+          </div>
+        </div>
+        <div class="top-right">
+          <div class="wave-card">
+            <div class="wave-head"><span>波次</span><b><span id="wave" style="font:inherit;color:inherit">12</span><span> / 70</span></b></div>
+            <div class="wave-sub"><span>击杀</span><b id="kills">8 / 12</b></div>
+            <div class="quota"><i id="quota" style="width:66.67%"></i></div>
+          </div>
+          <button type="button" class="small-action shop-open" id="openShop"><img src="../../../assets/resources/art/icons/coin.png" alt="">商店</button>
+          <button type="button" class="small-action" id="pauseGame" aria-label="暂停"><span class="pause-glyph" aria-hidden="true"><i></i><i></i></span></button>
+        </div>
+        <div class="joystick" data-joystick aria-label="拖动摇杆移动"><div class="stick" id="stick"><b></b></div></div>
+        <div class="combat-controls" role="group" aria-label="攻击和技能">
+          <button type="button" class="attack-mode" id="attackMode" aria-label="自动攻击" aria-pressed="true" title="点击切换自动或手动攻击"><span class="mode-dot" aria-hidden="true"></span><span id="modeLabel" aria-hidden="true">自动</span><span class="mode-icon" aria-hidden="true">⇄</span></button>
+          <button type="button" class="attack" id="attack" aria-label="攻击，点按一发，长按连射"><img class="attack-mark" src="art/attack-crystal.jpg" alt="" draggable="false"><span class="control-name">攻击</span></button>
+          <button type="button" class="skill bomb" data-skill="bomb" aria-label="炸弹，商店解锁"><span class="skill-key">1</span><img src="../../../assets/resources/art/icons/bomb.png" alt=""><span class="skill-state"></span><span class="control-name">炸弹</span></button>
+          <button type="button" class="skill" data-skill="pulse" aria-label="波"><span class="skill-key">2</span><img src="../../../assets/resources/art/icons/pulse.png" alt=""><span class="skill-state"></span><span class="control-name">波</span></button>
+        </div>
+        <output class="notice" id="notice" hidden></output>
+      </section>
+      <section class="scene layer" id="shop" aria-label="局内商店" hidden>
+        <div class="panel">
+          <div class="heading">
+            <div><h2>局内商店</h2><p id="shopWave">第 12 波 · 战斗已暂停</p></div>
+            <div class="wallet"><span class="money"><img src="../../../assets/resources/art/icons/coin.png" alt="金币"><span id="shopCoins">26</span></span><button type="button" class="close" id="closeShop" aria-label="关闭商店">×</button></div>
+          </div>
+          <div class="offers" id="offers"></div>
+          <output id="shopFeedback" class="shop-feedback" aria-live="polite"></output>
+          <div class="footer-actions">
+            <button type="button" class="action" id="reroll">刷新 · 8 金币</button>
+            <button type="button" class="action" id="rebirth">转生</button>
+            <button type="button" class="action primary" id="resumeShop">继续战斗</button>
+          </div>
+        </div>
+      </section>
+      <section class="scene lobby" id="lobby" aria-label="大厅" hidden>
+        <img class="lobby-backdrop" src="art/prism-gate.jpg" alt="">
+        <img class="core-art" src="../../../assets/resources/art/logo.png" alt="白瓷棱晶与红绿蓝晶翼">
+        <div class="lobby-main">
+          <img class="lobby-title" src="../../../assets/resources/art/title.png" alt="四色割草">
+          <span class="points"><img src="../../../assets/resources/art/icons/point.png" alt="">12 永久点</span>
+          <div class="chapter-card">
+            <span class="chapter-label">选择章节</span>
+            <h1 id="chapterName">残响回廊</h1>
+            <p id="chapterHint">章节进度 11 / 70 波</p>
+            <div class="chapter-progress" aria-hidden="true"><i id="chapterFill"></i></div>
+            <div class="chapter-picker" aria-label="章节">
+              <button type="button" class="action" data-chapter="0" aria-pressed="true">残响回廊</button>
+              <button type="button" class="action" data-chapter="1" aria-pressed="false">折光庭院</button>
+            </div>
+          </div>
+          <div class="lobby-buttons"><button type="button" class="action primary" id="depart">进入远征&nbsp; ›</button><button type="button" class="action" id="showGrowth">永久构筑</button></div>
+        </div>
+      </section>
+      <section class="layer" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" hidden>
+        <div class="panel pause" id="dialogBody"></div>
+      </section>
+      <section class="full-layer" id="fullReviewLayer" aria-label="新版 UI 页面预览" hidden></section>
+      <div class="phone-edge" id="phoneEdge" hidden>微信胶囊</div>
+    </div>
+  </div>
+  <div class="preview-note"><span id="screenHint"></span><span class="keys"><kbd>WASD</kbd> 移动　<kbd>空格</kbd> 攻击　<kbd>1 / 2</kbd> 技能　<kbd>Esc</kbd> 暂停</span></div>
+</main>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+const iconRoot = "../../../assets/resources/art/icons/";
+const stage = byId("stage");
+const frame = byId("frame");
+const canvas = byId("world");
+const ctx = canvas.getContext("2d");
+const landscapeLayer = document.createElement("canvas");
+landscapeLayer.width = canvas.width;
+landscapeLayer.height = canvas.height;
+const terrain = landscapeLayer.getContext("2d");
+
+function polygon(target, points, fill, outline) {
+  target.beginPath();
+  points.forEach(([x, y], index) => index ? target.lineTo(x, y) : target.moveTo(x, y));
+  target.closePath();
+  if (fill) {
+    target.fillStyle = fill;
+    target.fill();
+  }
+  if (outline) {
+    target.strokeStyle = outline;
+    target.stroke();
+  }
+}
+
+function glint(target, x, y, radius, color) {
+  const glow = target.createRadialGradient(x, y, 0, x, y, radius);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, "transparent");
+  target.fillStyle = glow;
+  target.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function crystal(target, x, y, size, colors, height = 1) {
+  target.fillStyle = "#0d091c95";
+  target.beginPath();
+  target.ellipse(x + size * .15, y + size * .14, size * .81, size * .35, -.1, 0, Math.PI * 2);
+  target.fill();
+  const top = [x - size * .08, y - size * 1.33 * height];
+  const left = [x - size * .75, y - size * .11];
+  const center = [x + size * .15, y + size * .29];
+  const right = [x + size * .73, y - size * .26];
+  polygon(target, [top, left, center], colors[0]);
+  polygon(target, [top, center, right], colors[1]);
+  polygon(target, [top, right, [x + size * .43, y - size * height * .74]], colors[2]);
+  polygon(target, [top, left, [x - size * .03, y - size * .68]], colors[2]);
+}
+
+function ruin(target, x, y, width, height, accent) {
+  const top = [[x, y - height - 28], [x + width, y - height - 11], [x + width - 32, y - height + 18], [x - 29, y - height]];
+  polygon(target, [[x - 39, y - 10], [x + width, y + 1], [x + width + 24, y + 30], [x - 6, y + 43], [x - 73, y + 16]], "#100d1c70");
+  polygon(target, [top[3], top[2], [x + width - 32, y + 18], [x - 29, y]], "#30263e", "#171322");
+  polygon(target, [top[2], top[1], [x + width, y - 11], [x + width - 32, y + 18]], "#211a30", "#171322");
+  polygon(target, top, "#514056", "#694e60");
+  polygon(target, [[x-18,y-6],[x+width-41,y+8],[x+width-42,y+13],[x-18,y-1]], accent);
+  polygon(target, [[x-25,y-height+2],[x+width-35,y-height+16],[x+width-35,y-height+22],[x-25,y-height+9]], "#252035");
+}
+
+function paintTerrain() {
+  const base = terrain.createLinearGradient(0, 0, 1270, 675);
+  base.addColorStop(0, "#141f30");
+  base.addColorStop(.51, "#253449");
+  base.addColorStop(1, "#142738");
+  terrain.fillStyle = base;
+  terrain.fillRect(0, 0, 1280, 720);
+  const slabs = ["#263549","#263749","#293a4d","#243245","#28384c","#25394a","#2d3e51","#273648"];
+  const tile = (col, row) => [640 + (col-row)*59, 330 + (col+row)*30];
+  for(let row=-15;row<=15;row++) {
+    for(let col=-15;col<=15;col++) {
+      const [x,y] = tile(col,row);
+      if(x < -130 || x > 1410 || y < -70 || y > 790) continue;
+      const n = Math.abs((col * 73856093) ^ (row * 19349663)) % 97;
+      polygon(terrain,[[x,y+2],[x+55,y+29],[x,y+57],[x-55,y+30]],slabs[n % slabs.length],"#1e1a2e");
+      polygon(terrain,[[x,y+4],[x+51,y+29],[x+45,y+30],[x,y+8],[x-48,y+31],[x-51,y+30]],"#55405e85");
+      if(n%4===0) {
+        polygon(terrain,[[x-40,y+28],[x-18,y+18],[x-5,y+22],[x-23,y+30]],"#72547545");
+        polygon(terrain,[[x+28,y+39],[x+6,y+51],[x+15,y+41],[x+12,y+37]],"#181c303f");
+      }
+      if(n%11===0) {
+        terrain.strokeStyle="#82606581";
+        terrain.lineWidth=1.4;
+        terrain.beginPath();
+        terrain.moveTo(x-44,y+28);terrain.lineTo(x-17,y+27);terrain.lineTo(x-6,y+39);terrain.lineTo(x+10,y+38);terrain.lineTo(x+20,y+47);
+        terrain.stroke();
+      }
+    }
+  }
+  const inlays = [[-24,276,290,115],[994,610,1350,434],[-55,583,240,723],[960,85,1325,266]];
+  for(const [ax,ay,bx,by] of inlays) {
+    terrain.strokeStyle = "#1b1327";
+    terrain.lineWidth = 13;
+    terrain.beginPath();terrain.moveTo(ax,ay);terrain.lineTo(bx,by);terrain.stroke();
+    terrain.strokeStyle = "#8d755b";
+    terrain.lineWidth = 2;
+    terrain.stroke();
+  }
+  [[228,184,65,42,"#a86a57"],[278,157,50,22,"#6c4c70"],[1000,202,85,55,"#88607e"],
+    [65,383,68,66,"#805473"],[1126,438,115,67,"#4f8d8c"],[326,599,72,36,"#6f506d"],
+    [392,617,49,20,"#674b69"],[959,685,70,38,"#398177"],[-19,659,95,29,"#8c6054"]].forEach(args=>ruin(terrain,...args));
+  const clusters = [[111,182,30],[301,182,25],[1081,228,27],[1152,357,36],[267,590,43],[997,665,33],[94,636,24],[864,110,22]];
+  for(const [x,y,size] of clusters) {
+    glint(terrain,x,y-9,size*2.6,"#6b91da55");
+    crystal(terrain,x-12,y+4,size*.49,["#5879ae","#344a75","#9db2df"]);
+    crystal(terrain,x,y,size,["#737bb9","#484c8a","#b7a9ea"]);
+    crystal(terrain,x+21,y+10,size*.51,["#7d9bbf","#445c87","#a4d2ed"]);
+  }
+  const lamps = [[214,167],[1041,176],[93,334],[1162,389],[357,576]];
+  for(const [x,y] of lamps) {
+    glint(terrain,x,y,86,"#ffc27d41");
+    crystal(terrain,x,y+8,12,["#dc8762","#9c4d56","#ffdb98"]);
+    glint(terrain,x,y-6,29,"#ffd38f73");
+  }
+  for(let i=0;i<105;i++) {
+    const x = (i*681.32+57)%1280;
+    const y = (i*91.27+102)%720;
+    terrain.fillStyle = i%3 ? "#ad7e9c48" : "#c7b28e6b";
+    terrain.fillRect(x,y,i%4===0?4:2,2);
+  }
+  glint(terrain,604,368,290,"#88619c37");
+  glint(terrain,935,494,260,"#4cb9b01c");
+}
+
+const palettes = {
+  red:["#f88085","#903f65","#ffb5a3"],
+  green:["#63dab0","#307c7e","#b4f5be"],
+  blue:["#89a6ed","#4b589f","#c0d8ff"],
+  ivory:["#ffe8cd","#aa87a6","#fff8e9"]
+};
+const formation = [[403,274,25,"red"],[528,205,20,"blue"],[781,223,24,"red"],[875,324,26,"green"],[459,416,23,"green"],[788,501,27,"blue"],[964,409,20,"red"],[364,486,17,"blue"],[694,173,17,"green"]];
+const paths = [[445,286,501,315],[501,318,553,343],[774,255,728,296],[832,342,772,355],[797,456,737,416],[479,433,525,415],[935,402,884,383],[720,224,690,278]];
+const ATTACK_RANGE = 360;
+const ATTACK_INTERVAL = 1 / 4.2;
+const PROJECTILE_SPEED = 810;
+const player = {x:630,y:386};
+const projectiles = [];
+const keys = new Set();
+const direction = {x:0,y:0};
+const attackButton = byId("attack");
+const joystick = document.querySelector("[data-joystick]");
+let joystickPointer = null;
+let attackPointer = null;
+let autoAttack = true;
+let nextAttackAt = 0;
+let attackRequestedUntil = -1;
+let hits = 0;
+let hitFlash = null;
+const viewportScale = () => frame.clientWidth / 1280;
+let screen = "battle";
+let chapter = 0;
+let selectedChapter = chapter;
+let wave = 12;
+let kills = 8;
+let coins = 26;
+let refreshes = 0;
+let battleClock = 0;
+let effect = null;
+let resumeFocus = null;
+const cooldown = {bomb:0,pulse:0};
+const levels = {bomb:0,pulse:1};
+const itemLevels = new Map();
+const stockCatalog = [
+  {id:"bomb",icon:"bomb",name:"炸弹",type:"主动技能",detail:"向目标投弹，造成范围伤害",base:20,color:"#ffa88c"},
+  {id:"red",icon:"r",name:"红色属性",type:"属性",detail:"红色伤害 +3%",base:6,color:"#f99290"},
+  {id:"blueGuard",icon:"b",name:"蓝色抗性",type:"抗性",detail:"蓝色抗性 +25",base:8,color:"#a6bfff"},
+  {id:"redGuard",icon:"r",name:"红色抗性",type:"抗性",detail:"红色抗性 +25",base:8,color:"#f99290"},
+  {id:"greenGuard",icon:"g",name:"绿色抗性",type:"抗性",detail:"绿色抗性 +25",base:8,color:"#8ae7be"},
+  {id:"pulse",icon:"pulse",name:"波",type:"主动技能",detail:"以角色为中心释放冲击波",base:20,color:"#8ae7be"},
+  {id:"green",icon:"g",name:"绿色属性",type:"属性",detail:"绿色伤害 +3%",base:6,color:"#8ae7be"},
+  {id:"blackGuard",icon:"k",name:"黑色抗性",type:"抗性",detail:"黑色抗性 +25",base:8,color:"#e1caed"},
+  {id:"blue",icon:"b",name:"蓝色属性",type:"属性",detail:"蓝色伤害 +3%",base:6,color:"#a6bfff"}
+];
+let offers = stockCatalog.slice(0,3);
+let noticeTimer;
+
+function enemyPositions() {
+  const time = battleClock;
+  return formation.map(([x,y,size,tint], index) => ({
+    x:x+Math.sin(time*1.1+index)*Math.min(time*8,18),
+    y:y+Math.sin(time*1.65+index)*Math.min(time*4,12), size, tint
+  }));
+}
+
+function drawField(enemies = enemyPositions()) {
+  ctx.drawImage(landscapeLayer,0,0);
+  if (screen === "lobby") return;
+  const t = battleClock;
+  const px = player.x;
+  const py = player.y;
+  const warnings = [[403,271,570,355],[1016,300,815,385]];
+  for (const [x,y,endX,endY] of warnings) {
+    ctx.strokeStyle="#ffc37d38";
+    ctx.lineWidth=17;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(endX,endY);ctx.stroke();
+    ctx.strokeStyle="#ffbc777e";
+    ctx.lineWidth=2;
+    ctx.setLineDash([9,12]);ctx.stroke();ctx.setLineDash([]);
+  }
+  ctx.strokeStyle="#aad4da77";
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.ellipse(px,py+9,46,20,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle="#e4e8f71f";
+  ctx.beginPath();ctx.ellipse(px,py+9,56,25,0,0,Math.PI*2);ctx.stroke();
+  const actors = enemies.concat({x:px,y:py,size:28,tint:"ivory"});
+  actors.sort((a,b) => a.y-b.y);
+  for(const actor of actors) {
+    const {x,y,size,tint} = actor;
+    if (tint==="ivory") {
+      glint(ctx,x,y-16,79,"#dcaff24b");
+      crystal(ctx,x-24,y+2,20,palettes.red);
+      crystal(ctx,x+24,y+2,19,palettes.green);
+      crystal(ctx,x+3,y+13,17,palettes.blue);
+      crystal(ctx,x,y,31,palettes.ivory,1.05);
+      polygon(ctx,[[x-12,y-15],[x-1,y-22],[x+10,y-7],[x-1,y+3]],"#2b2138","#f6cfb2");
+    } else {
+      const color = palettes[tint];
+      glint(ctx,x,y-8,size*2.1,color[0]+"40");
+      crystal(ctx,x-size*.47,y+3,size*.7,color,.8);
+      crystal(ctx,x+size*.47,y+3,size*.65,color,.76);
+      crystal(ctx,x,y,size,color,1.03);
+      ctx.fillStyle="#211329";
+      ctx.fillRect(x-16,y-size*1.55,32,4);
+      ctx.fillStyle=color[0];
+      ctx.fillRect(x-15,y-size*1.55+1,19,2);
+    }
+  }
+  paths.forEach(([x,y,endX,endY],i)=>{
+    const fraction = (i*.19+t*.7+.23)%1;
+    const bx = x+(endX-x)*fraction;
+    const by = y+(endY-y)*fraction;
+    const tint = i%3===0?"#ffd4a0":i%3===1?"#f79e91":"#a2e8d1";
+    ctx.strokeStyle = tint+"83";
+    ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(bx-(endX-x)*.16,by-(endY-y)*.16);ctx.lineTo(bx,by);ctx.stroke();
+    polygon(ctx,[[bx-5,by],[bx,by-4],[bx+5,by],[bx,by+4]],tint);
+    glint(ctx,bx,by,19,tint+"4f");
+  });
+  for (const shot of projectiles) {
+    const progress = Math.min(1,(t-shot.start)/shot.duration);
+    const x = shot.x + shot.dx*progress;
+    const y = shot.y + shot.dy*progress;
+    const back = Math.max(0, progress-.13);
+    ctx.strokeStyle="#fff0b4";
+    ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(shot.x+shot.dx*back,shot.y+shot.dy*back);ctx.lineTo(x,y);ctx.stroke();
+    glint(ctx,x,y,22,"#ffdb8fc0");
+  }
+  if (hitFlash && t-hitFlash.time < .12) {
+    glint(ctx,hitFlash.x,hitFlash.y,26,"#fff0c4a0");
+  }
+  if (effect) {
+    const elapsed = battleClock-effect.start;
+    if (elapsed > .6) effect=null;
+    else {
+      const blast = effect.name==="bomb";
+      ctx.strokeStyle=blast?"#f4a785":"#97ffcf";
+      ctx.globalAlpha=1-elapsed/.6;
+      ctx.lineWidth=5;
+      ctx.beginPath();ctx.ellipse(effect.x,effect.y,20+elapsed*(blast?260:320),8+elapsed*(blast?140:150),0,0,Math.PI*2);ctx.stroke();
+      ctx.globalAlpha=1;
+    }
+  }
+}
+
+const screenNotes = {
+  battle:"右下点按攻击或长按连射。点「自动／手动」切换攻击方式。",
+  lobby:"选一个章节进入远征，或查看永久构筑入口。",
+  shop:"可购买多个商品，已购槽在本波保留。"
+};
+
+function clearCombatInput() {
+  keys.clear();
+  if (joystickPointer!==null && joystick.hasPointerCapture(joystickPointer)) joystick.releasePointerCapture(joystickPointer);
+  if (attackPointer!==null && attackButton.hasPointerCapture(attackPointer)) attackButton.releasePointerCapture(attackPointer);
+  joystickPointer = null;
+  attackPointer = null;
+  attackRequestedUntil = -1;
+  direction.x = direction.y = 0;
+  byId("stick").style.transform = "";
+}
+
+function showScreen(next) {
+  screen = next;
+  clearCombatInput();
+  for (const name of Object.keys(screenNotes)) byId(name).hidden = name !== screen && !(name==="battle" && screen==="shop");
+  byId("battle").inert = screen==="shop";
+  document.querySelectorAll("[data-screen]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.screen===screen)));
+  byId("screenHint").textContent=screenNotes[screen];
+  if(screen==="shop") updateShop("");
+  if(screen==="lobby") updateChapterHint();
+  drawField();
+}
+
+function feedback(message) {
+  const label = byId("notice");
+  label.textContent=message;
+  label.hidden=false;
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>{label.hidden=true;},2000);
+}
+
+function updateHUD() {
+  byId("battleCoins").textContent=coins;
+  byId("wave").textContent=wave;
+  byId("kills").textContent=kills+" / 12";
+  byId("quota").style.width=kills/12*100+"%";
+  for(const button of document.querySelectorAll("[data-skill]")) {
+    const name=button.dataset.skill;
+    button.dataset.locked=String(levels[name]===0);
+    button.querySelector(".skill-state").textContent=levels[name]===0?"未解锁":cooldown[name]>0?cooldown[name].toFixed(1):"";
+    button.setAttribute("aria-label",(name==="bomb"?"炸弹":"波")+(levels[name]===0?"，未解锁":""));
+  }
+}
+
+function priceFor(item) {
+  if(item.type==="主动技能") return levels[item.id]===0?item.base:14+10*levels[item.id];
+  return Math.ceil(item.base*1.15**(itemLevels.get(item.id) || 0));
+}
+
+function refreshCost() {
+  return Math.min(28,8+4*refreshes);
+}
+
+function updateShop(message) {
+  byId("shopWave").textContent="第 "+wave+" 波 · 战斗已暂停";
+  byId("shopCoins").textContent=coins;
+  byId("shopFeedback").textContent=message;
+  const cards = offers.map((item, slot) => {
+    const card=document.createElement("article");
+    card.className="offer";
+    if(item) {
+      const price=priceFor(item);
+      card.style.setProperty("--accent",item.color);
+      card.innerHTML='<div class="offer-icon"><img src="'+iconRoot+item.icon+'.png" alt=""></div><small>'+item.type+'</small><h3>'+item.name+'</h3><p>'+item.detail+'</p>';
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="action";
+      button.disabled=coins<price;
+      button.textContent=(coins<price?"金币不足 · ":"购买 · ")+price+" 金币";
+      button.addEventListener("click",()=>purchase(slot));
+      card.append(button);
+    } else {
+      card.dataset.sold="true";
+      card.innerHTML='<div class="offer-icon"><img src="'+iconRoot+'core.png" alt=""></div><small>本波货架</small><h3>已购买</h3><p>刷新或清波后补货</p><button type="button" class="action" disabled>已售出</button>';
+    }
+    return card;
+  });
+  byId("offers").replaceChildren(...cards);
+  byId("reroll").textContent="刷新 · "+refreshCost()+" 金币";
+  byId("reroll").disabled=coins<refreshCost();
+  byId("rebirth").disabled=wave<6;
+  byId("rebirth").textContent=wave<6?"完成 5 波可转生":"转生";
+}
+
+function purchase(slot) {
+  const item=offers[slot];
+  if(!item || coins<priceFor(item)) return;
+  coins-=priceFor(item);
+  if(item.type==="主动技能") levels[item.id]++;
+  else itemLevels.set(item.id,(itemLevels.get(item.id) || 0)+1);
+  offers[slot]=null;
+  updateShop("已购买 "+item.name);
+  updateHUD();
+}
+
+function newStock() {
+  const pool=stockCatalog.slice();
+  return Array.from({length:3},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+}
+
+function cast(name) {
+  if(screen!=="battle" || !byId("dialog").hidden) return;
+  if(levels[name]===0) {
+    feedback(name==="bomb"?"在商店购得炸弹后解锁":"在商店购得「波」后解锁");
+    return;
+  }
+  if(cooldown[name]>0) return;
+  cooldown[name]=name==="bomb"?3:2.5;
+  effect={name,start:battleClock,x:player.x+(name==="bomb"?90:0),y:player.y-(name==="bomb"?65:0)};
+  updateHUD();
+}
+
+function showDialog(title,message,actions) {
+  clearCombatInput();
+  resumeFocus=document.activeElement;
+  byId("dialogBody").innerHTML='<div class="heading"><h2 id="dialogTitle">'+title+'</h2></div><p>'+message+'</p>';
+  for(const [index,[label,action]] of actions.entries()) {
+    const button=document.createElement("button");
+    button.type="button";
+    button.className=index===0?"action primary":"action";
+    button.textContent=label;
+    button.addEventListener("click",()=>{
+      closeDialog();
+      action();
+    });
+    byId("dialogBody").append(button);
+  }
+  byId("dialog").hidden=false;
+  stage.querySelectorAll(".scene").forEach(scene=>{scene.inert=true;});
+  byId("dialogBody").querySelector("button").focus();
+}
+
+function closeDialog() {
+  byId("dialog").hidden=true;
+  stage.querySelectorAll(".scene").forEach(scene=>{scene.inert=false;});
+  byId("battle").inert=screen==="shop";
+  resumeFocus?.focus();
+}
+
+function pause() {
+  showDialog("已暂停","第 "+wave+" 波 · "+(chapter?"折光庭院":"残响回廊"),[
+    ["继续战斗",()=>{}],["返回大厅",()=>showScreen("lobby")]
+  ]);
+}
+
+document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListener("click",()=>{
+  if(!byId("dialog").hidden) closeDialog();
+  showScreen(button.dataset.screen);
+}));
+function updateChapterHint() {
+  const completed = selectedChapter===chapter ? wave-1 : 0;
+  byId("chapterHint").textContent="章节进度 "+completed+" / 70 波";
+  byId("chapterFill").style.width=completed/70*100+"%";
+}
+
+document.querySelectorAll("[data-chapter]").forEach(button=>button.addEventListener("click",()=>{
+  selectedChapter=Number(button.dataset.chapter);
+  document.querySelectorAll("[data-chapter]").forEach(option=>option.setAttribute("aria-pressed",String(option===button)));
+  byId("chapterName").textContent=selectedChapter?"折光庭院":"残响回廊";
+  updateChapterHint();
+}));
+byId("safeToggle").addEventListener("click",event=>{
+  const safe=stage.classList.toggle("safe");
+  event.currentTarget.setAttribute("aria-pressed",String(safe));
+  byId("phoneEdge").hidden=!safe;
+});
+byId("openShop").addEventListener("click",()=>showScreen("shop"));
+byId("closeShop").addEventListener("click",()=>showScreen("battle"));
+byId("resumeShop").addEventListener("click",()=>showScreen("battle"));
+byId("pauseGame").addEventListener("click",pause);
+byId("depart").addEventListener("click",()=>{
+  if(selectedChapter!==chapter) {
+    chapter=selectedChapter;
+    wave=1;
+    kills=coins=refreshes=hits=0;
+    levels.bomb=levels.pulse=cooldown.bomb=cooldown.pulse=0;
+    player.x=630;
+    player.y=386;
+    projectiles.length=0;
+    hitFlash=effect=null;
+    itemLevels.clear();
+    offers=newStock();
+  }
+  updateHUD();
+  showScreen("battle");
+});
+byId("showGrowth").addEventListener("click",()=>showDialog("永久构筑","装备、符咒和天赋的入口。此原型可预览大厅、战斗和商店。",[["返回大厅",()=>{}]]));
+byId("rebirth").addEventListener("click",()=>showDialog("确认转生？","本次转生可兑换 "+(wave-1)+" 永久点，并结束当前远征。",[
+  ["回到商店",()=>{}],["预览转生后大厅",()=>showScreen("lobby")]
+]));
+byId("reroll").addEventListener("click",()=>{
+  if(coins<refreshCost()) return;
+  coins-=refreshCost();
+  refreshes++;
+  offers=newStock();
+  updateShop("已刷新货架");
+  updateHUD();
+});
+document.querySelectorAll("[data-skill]").forEach(button=>button.addEventListener("click",()=>cast(button.dataset.skill)));
+
+const canFight = () => screen==="battle" && byId("dialog").hidden;
+
+byId("attackMode").addEventListener("click",event=>{
+  autoAttack=!autoAttack;
+  attackRequestedUntil=-1;
+  event.currentTarget.setAttribute("aria-pressed",String(autoAttack));
+  byId("modeLabel").textContent=autoAttack?"自动":"手动";
+  if (event.detail>0) attackButton.focus({preventScroll:true});
+});
+
+function requestAttack() {
+  if (canFight()) attackRequestedUntil=battleClock+ATTACK_INTERVAL;
+}
+
+attackButton.addEventListener("contextmenu",event=>event.preventDefault());
+attackButton.addEventListener("pointerdown",event=>{
+  if (!canFight() || event.button!==0 || attackPointer!==null) return;
+  attackPointer=event.pointerId;
+  attackButton.setPointerCapture(attackPointer);
+  requestAttack();
+});
+for (const name of ["pointerup","pointercancel","lostpointercapture"]) {
+  attackButton.addEventListener(name,event=>{
+    if (event.pointerId!==attackPointer) return;
+    attackPointer=null;
+    if (name==="pointercancel") attackRequestedUntil=-1;
+  });
+}
+// Native pointer input is handled on press. Keyboard and assistive activation generate a click without a pointer.
+attackButton.addEventListener("click",event=>{
+  if (event.detail===0) requestAttack();
+});
+
+function steer(event) {
+  const rect=joystick.getBoundingClientRect();
+  const x=(event.clientX-rect.left-rect.width/2)/viewportScale();
+  const y=(event.clientY-rect.top-rect.height/2)/viewportScale();
+  const length=Math.max(38,Math.hypot(x,y));
+  direction.x=x/length;
+  direction.y=y/length;
+  byId("stick").style.transform="translate("+(direction.x*34)+"px,"+(direction.y*34)+"px)";
+}
+joystick.addEventListener("pointerdown",event=>{
+  if(!canFight() || event.button!==0 || joystickPointer!==null) return;
+  joystickPointer=event.pointerId;
+  joystick.setPointerCapture(joystickPointer);
+  steer(event);
+});
+joystick.addEventListener("pointermove",event=>{
+  if(event.pointerId===joystickPointer) steer(event);
+});
+for(const name of ["pointerup","pointercancel","lostpointercapture"]) joystick.addEventListener(name,event=>{
+  if(event.pointerId!==joystickPointer) return;
+  joystickPointer=null;
+  direction.x=direction.y=0;
+  byId("stick").style.transform="";
+});
+window.addEventListener("keydown",event=>{
+  if(event.key==="Escape") {
+    if(event.repeat) return;
+    if(!byId("dialog").hidden) closeDialog();
+    else if(screen==="shop") showScreen("battle");
+    else if(screen==="battle") pause();
+    return;
+  }
+  if(!canFight()) return;
+  const key=event.key.toLowerCase();
+  if (event.code==="Space" && (!(event.target instanceof HTMLButtonElement) || event.target===attackButton)) {
+    event.preventDefault();
+    if (!event.repeat) {
+      requestAttack();
+      keys.add(" ");
+    }
+  } else if (["w","a","s","d","arrowup","arrowleft","arrowdown","arrowright"].includes(key)) {
+    event.preventDefault();
+    keys.add(key);
+  } else if (!event.repeat && (key==="1" || key==="2")) cast(key==="1"?"bomb":"pulse");
+});
+window.addEventListener("keyup",event=>keys.delete(event.key.toLowerCase()));
+window.addEventListener("blur",clearCombatInput);
+
+function fireAttack(enemies) {
+  if (battleClock < nextAttackAt) return;
+  const manual = attackPointer!==null || keys.has(" ") || attackRequestedUntil>=battleClock;
+  if (!autoAttack && !manual) return;
+  let target = null;
+  let distance = Infinity;
+  for (const enemy of enemies) {
+    const reach = Math.hypot(enemy.x-player.x,enemy.y-player.y);
+    if (reach < distance) {
+      target = enemy;
+      distance = reach;
+    }
+  }
+  if (!target || (distance>ATTACK_RANGE && !manual)) return;
+  const travel = Math.max(1,Math.min(distance,ATTACK_RANGE));
+  const scale = travel/Math.max(1,distance);
+  projectiles.push({
+    x:player.x,y:player.y,
+    dx:(target.x-player.x)*scale,dy:(target.y-player.y)*scale,
+    start:battleClock,duration:travel/PROJECTILE_SPEED,hit:distance<=ATTACK_RANGE
+  });
+  nextAttackAt=battleClock+ATTACK_INTERVAL;
+  attackRequestedUntil=-1;
+}
+
+function advanceProjectiles() {
+  for (let index=projectiles.length-1;index>=0;index--) {
+    const shot=projectiles[index];
+    if (battleClock-shot.start<shot.duration) continue;
+    projectiles.splice(index,1);
+    if (!shot.hit) continue;
+    hitFlash={x:shot.x+shot.dx,y:shot.y+shot.dy,time:battleClock};
+    // The prototype uses a short hit quota to preview the HUD and shop progression.
+    hits++;
+    if (hits<9) continue;
+    hits=0;
+    coins+=3;
+    kills++;
+    if (kills===12) {
+      wave=wave===70?1:wave+1;
+      kills=0;
+      refreshes=0;
+      offers=newStock();
+      feedback("进入第 "+wave+" 波");
+    }
+    updateHUD();
+  }
+}
+
+function frameUpdate(now) {
+  const dt=Math.min((now-lastTime)/1000,.05);
+  lastTime=now;
+  if(canFight()) {
+    battleClock+=dt;
+    const x=direction.x+Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
+    const y=direction.y+Number(keys.has("s")||keys.has("arrowdown"))-Number(keys.has("w")||keys.has("arrowup"));
+    if(x || y) {
+      const length=Math.max(1,Math.hypot(x,y));
+      player.x=Math.max(205,Math.min(1070,player.x+x*243*dt/length));
+      player.y=Math.max(147,Math.min(616,player.y+y*243*dt/length));
+    }
+    if (cooldown.bomb>0 || cooldown.pulse>0) {
+      cooldown.bomb=Math.max(0,cooldown.bomb-dt);
+      cooldown.pulse=Math.max(0,cooldown.pulse-dt);
+      updateHUD();
+    }
+    const enemies=enemyPositions();
+    fireAttack(enemies);
+    advanceProjectiles();
+    drawField(enemies);
+  }
+  requestAnimationFrame(frameUpdate);
+}
+
+new ResizeObserver(()=>{stage.style.transform="scale("+viewportScale()+")";}).observe(frame);
+paintTerrain();
+updateHUD();
+showScreen("battle");
+let lastTime=performance.now();
+requestAnimationFrame(frameUpdate);
+</script>
+<script src="full-ui.js"></script>
+</body>
+</html>

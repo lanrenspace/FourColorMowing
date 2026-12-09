@@ -1,0 +1,237 @@
+{
+  "version": 2,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "nodes": [
+    {
+      "id": "implementation-design",
+      "type": "document",
+      "position": {
+        "x": 96,
+        "y": 96
+      },
+      "data": {
+        "documentId": "c21ebccd-6ffb-412f-b843-e2cd2640688a"
+      },
+      "title": "四色割草 · 微信小游戏第一阶段"
+    },
+    {
+      "id": "file-52e6e8eb",
+      "type": "file",
+      "position": {
+        "x": 656,
+        "y": 96
+      },
+      "data": {
+        "path": "assets/scenes/Main.scene"
+      },
+      "title": "Cocos 入口场景 · 四色割草",
+      "description": "Creator 3.8.8入口场景，运行时生成Canvas、Camera和几何UI。已通过引用静态检查，尚未在引擎中运行验证。"
+    },
+    {
+      "id": "file-1c2d27fc",
+      "type": "file",
+      "position": {
+        "x": 1216,
+        "y": 96
+      },
+      "data": {
+        "path": "docs/WECHAT.md"
+      },
+      "title": "微信导出与真机验收",
+      "description": "Creator导入、微信构建步骤、真实AppID配置及手机验收清单。"
+    },
+    {
+      "id": "file-56f23af0",
+      "type": "file",
+      "position": {
+        "x": 1776,
+        "y": 96
+      },
+      "data": {
+        "path": "docs/VERIFICATION.md"
+      },
+      "title": "第一阶段验证记录",
+      "description": "34项测试通过；类型和工程静态检查通过；Creator/微信导出/真机视觉仍待安装工具后验证。"
+    },
+    {
+      "id": "prism-direction-group",
+      "type": "group",
+      "position": {
+        "x": 2296,
+        "y": -820
+      },
+      "width": 1960,
+      "height": 1376,
+      "data": {
+        "name": "3D美术与UI方向 · 概念稿非成品"
+      }
+    },
+    {
+      "id": "b56acc42-4440-4bd6-a5c3-d70ffa872f3d",
+      "type": "image",
+      "position": {
+        "x": 40,
+        "y": 916
+      },
+      "data": {
+        "prompt": "Refine this mobile arena game UI concept, preserving the low-poly 3D matte ceramic crystal hero, slate hex tile arena, red wedge rammers with ground telegraphs, green hex crawler, blue pyramid shooters, small obsidian elite, subdued lighting and readable dark navy UI. CRITICAL CORRECTIONS: the source erroneously repeats the skill buttons. DELETE ALL FOUR skill/cooldown circles on the right and replace them with EXACTLY TWO TOTAL buttons, side by side along bottom right, equal diameter, one red burst crystal button labeled 炸弹 and ONE green ring button labeled 波 with a simple 1.2s overlay. There must only be two circular skill buttons in the entire image; no floating extra cooldown buttons. Move currency 48 into a small compact top-left indicator under WAVE 05/15, not mid-right. Delete the big empty rectangular outline at the upper right: this is a blank safe area, leave it unadorned with just the dark background; one small pause button below it, no WeChat logo. Make the top center HP fill occupy 86 percent of its track, retaining 86/100. Keep R50% G25% B25%. Preserve single translucent joystick bottom-left. Reduce the distracting thick dark outlines between floor tiles slightly; floor must be quieter than enemies. Keep arena almost top down and uncluttered with crisp toy-like low-poly forms. The player drone has only THREE colored crystal fins, exactly one ruby one emerald one sapphire, with white triangular ceramic core. No other menus or illustration panels. Entire image is one polished plausible playable landscape GAMEPLAY SCREEN not a style sheet. 16:9.",
+        "model": {
+          "provider": "custom-4e1ba25d-bc88-4ae7-9ac1-73ff90283df5",
+          "id": "gemini-3.1-flash-image-preview"
+        },
+        "params": {
+          "resolution": "1K",
+          "aspectRatio": "16:9"
+        },
+        "images": [
+          {
+            "type": "library",
+            "assetId": "8170d09c-606b-4a9b-bb23-942b32a89493"
+          }
+        ],
+        "assetId": "9ba02444-d906-48e2-92bd-fa1d9e977b62"
+      },
+      "parentId": "prism-direction-group",
+      "title": "概念参考｜战斗HUD（技能数量以文档为准）",
+      "description": "Banana 2已生成并检查。图中多出1个波/冷却圆圈，右上空框应删除；正式游戏仅炸弹、波2键。气氛参考，非运行截图或可切割成品。"
+    },
+    {
+      "id": "prism-lobby-mockup",
+      "type": "image",
+      "position": {
+        "x": 924,
+        "y": 410
+      },
+      "data": {
+        "prompt": "Design a premium 16:9 landscape mobile game MAIN MENU and PERMANENT UPGRADE UI mockup for 四色割草 / Chromatic Reaper, matching a low-poly 3D prism ruin arena roguelite. Not a poster or website. Matte ivory ceramic, faceted crystals, dark blue slate stone, warm gold lines; colored energy red #EF5261 green #47D99C blue #528FFF, obsidian with ivory edges. Left 42 percent: atmospheric dark 3D miniature prism sanctuary, an ivory angular floating triangular crystal drone with three RGB fins levitating over a circular stone plinth, three small crystal shrines around it. Large readable Chinese title 四色割草 upper left, short subtitle 残响回廊 · 15波试炼. Under the 3D hero exactly three restrained color selectors 红 绿 蓝, red selected. Large gold call-to-action bottom left 进入试炼 and small record 最佳 05 / 15. Right 53 percent: an elegant dark translucent upgrade panel titled 永久成长, available points 5 with unique four-point prism icon; three tabs 属性 / 技能 / 抗性, 属性 selected. Three equal cards side by side with red green blue crystal icons, headings 红色属性 / 绿色属性 / 蓝色属性, distinct large levels 03 01 01, each has restrained small '+5% / 级' helper text and a bottom upgrade button '+1 / 1点'. Bottom of this panel a thin segmented R G B ratio bar and a small black diamond threshold indicator, no black option in main color selector. Top right leave safe area clear for WeChat capsule, small settings button below safe area. UI corners have geometric clipped 12px corners and very thin warm metal borders, no baroque fantasy flourishes, no oversaturated cyberpunk, no photorealism. Genuine production-plausible hierarchy with readable short Chinese labels, no long paragraphs, no loot boxes, no ads, no invented equipment features. This is a refined game screen with a tactile 3D diorama behind well aligned 2D UI.",
+        "model": {
+          "provider": "custom-4e1ba25d-bc88-4ae7-9ac1-73ff90283df5",
+          "id": "gemini-3.1-flash-image-preview"
+        },
+        "params": {
+          "resolution": "1K",
+          "aspectRatio": "16:9"
+        },
+        "images": [],
+        "assetId": "8c9fd8e2-a35f-4e75-a8c2-8a5f1677855b"
+      },
+      "parentId": "prism-direction-group",
+      "title": "概念稿｜棱晶枢纽与永久成长 UI",
+      "description": "已检查：左3D陈列右升级卡可用作方向。删除假微信标志、额外紫色翼片及RGB条中的黑段；以设计规范为准。非运行截图。"
+    },
+    {
+      "id": "prism-ui-kit",
+      "type": "image",
+      "position": {
+        "x": 1504,
+        "y": 880
+      },
+      "data": {
+        "prompt": "A meticulous premium mobile game UI ART STYLE SHEET, landscape 16:9, for a low-poly 3D crystal-ruin arena survivor. Dark navy slate background #101724, matte ivory ceramic details, muted brass #E7BD70, RGB energy colors #EF5261 #47D99C #528FFF, obsidian fourth color with bright silver edges. Neatly aligned specimen board with clear negative space, rendered front-on as a UI design sheet, no perspective mockup, no device frame. Top row four large consistent faceted 3D-rendered crystal emblem icons: ruby triangular shard R, emerald hex crystal G, sapphire diamond B, obsidian octahedron with ivory outline K; easy silhouettes at 32 pixels, not merely recolored copies. Middle row two large circular skill button specimens: a red bursting crystal bomb 炸弹 and an emerald expanding ring 波, each followed by a smaller disabled grey state and cooldown shaded state with 1.2s. Another row includes dark clipped-corner panel, bright primary gold button 进入试炼, secondary outlined button 继续, disabled button, compact tab controls 属性 技能 抗性. Bottom row includes a clean HP bar labeled 86/100, segmented RGB ratio bar labeled R 50% G 25% B 25%, a small gold hex currency coin and a distinct white four-point permanent upgrade prism, subtle floating joystick rings. All borders 1-2px visual weight, no ornate flourishes, minimal high contrast short Chinese labels, unified beveled matte materials, visually polished and usable game UI. This is a concept style board, NOT an exported ready-to-use sprite atlas. No backgrounds inside button icons except their uniform dark button plate.",
+        "model": {
+          "provider": "custom-4e1ba25d-bc88-4ae7-9ac1-73ff90283df5",
+          "id": "gemini-3.1-flash-image-preview"
+        },
+        "params": {
+          "resolution": "1K",
+          "aspectRatio": "16:9"
+        },
+        "images": [],
+        "assetId": "088c47a7-01c1-41c6-b77d-2d1db72ec5dc"
+      },
+      "parentId": "prism-direction-group",
+      "title": "概念稿｜四色UI组件与图标规范板",
+      "description": "已检查：四色轮廓、按钮材质可参考；含错字和标注，禁止直接切图使用。正式UI文字、冷却、禁用态由程序绘制。"
+    },
+    {
+      "id": "prism-art-spec",
+      "type": "document",
+      "position": {
+        "x": 40,
+        "y": 60
+      },
+      "width": 760,
+      "height": 700,
+      "data": {
+        "documentId": "a784fe19-7b95-414e-86d0-243519138a29"
+      },
+      "parentId": "prism-direction-group",
+      "title": "四色割草 · 3D美术与UI设计说明 v1"
+    },
+    {
+      "id": "4b36bc82-d252-45bf-9b0a-4098d426bbc7",
+      "type": "image",
+      "position": {
+        "x": 2856,
+        "y": 96
+      },
+      "data": {
+        "prompt": "Create a production-ready square game logo emblem, icon only NO text NO lettering NO watermark NO platform logos. A premium tactile low-poly 3D floating white porcelain triangular prism core, with exactly three large faceted crystal fins radiating at 120 degrees: ruby red upper fin, emerald green lower left fin, sapphire blue lower right fin. Small obsidian triangular inset in white core and thin muted warm gold trim. Strong readable symmetric silhouette, sculpted chamfered facets, subtle baked shading upper left light. Minimal clean premium indie game style. The isolated emblem fills central 65 percent of the square image, perfectly centered, generous empty margins. Background perfectly uniform solid very dark navy #0D1420 with NO glow, NO shadow on background, NO ground, NO scenery, NO frame, no gradients. This will be used as the custom launch emblem for a mobile game called Chromatic Reaper, replacing a generic game engine logo. White ceramic and three saturated RGB crystal shapes; no fourth fin, no purple. Crisp shape boundaries, 1:1.",
+        "model": {
+          "provider": "custom-4e1ba25d-bc88-4ae7-9ac1-73ff90283df5",
+          "id": "gemini-3.1-flash-image-preview"
+        },
+        "params": {
+          "resolution": "1K",
+          "aspectRatio": "1:1"
+        },
+        "images": [],
+        "assetId": "c10226c8-f4bc-4219-ab0e-86286f19a893"
+      },
+      "title": "生产资产｜四色棱晶 启动徽标"
+    },
+    {
+      "id": "ec75feef-b59f-411e-9d1e-748ccb76a0af",
+      "type": "image",
+      "position": {
+        "x": 3416,
+        "y": 96
+      },
+      "data": {
+        "prompt": "Production game UI icon sheet, EXACTLY 3 columns and 3 rows, nine icons on pure white #FFFFFF background. Perfect regular evenly spaced grid, each icon centered in its own equal square cell with wide white margin, no grid lines, no letters NO WORDS NO numbers NO captions NO frames NO button circles NO shadows on white background. Consistent premium low-poly 3D faceted ceramic crystal material, high readability at small size. Row1 column1 red ruby TRIANGULAR pointed crystal, row1 col2 green emerald HEXAGON crystal, row1 col3 blue sapphire DIAMOND crystal. Row2 col1 black OBSIDIAN OCTAHEDRON with ivory edge outline, row2 col2 gold HEXAGON COIN with raised inset hex, row2 col3 white warm ivory FOUR POINT STAR permanent upgrade crystal with fine gold outline so it remains visible on white. Row3 col1 red exploding crystal cluster with four small separated red shards, row3 col2 emerald concentric green expanding energy rings around one green crystal, row3 col3 ivory small triangular prism with red green blue tips, matching a three-wing crystal drone logo. All exactly centered at the centers of the 9 equal cells, visual diameter 65% of each cell, orthographic rendering. Uniform pure white background everywhere outside the icons for automatic transparency masking. No extra elements.",
+        "model": {
+          "provider": "custom-4e1ba25d-bc88-4ae7-9ac1-73ff90283df5",
+          "id": "gemini-3.1-flash-image-preview"
+        },
+        "params": {
+          "resolution": "1K",
+          "aspectRatio": "1:1"
+        },
+        "images": [],
+        "assetId": "bb18119f-0c43-4791-9e47-75b2658a6d96"
+      },
+      "title": "生产资产｜四色图标 3×3无字母版"
+    },
+    {
+      "id": "user-prism-brand",
+      "type": "asset",
+      "position": {
+        "x": 3976,
+        "y": 96
+      },
+      "data": {
+        "assetId": "1a3598a3-9c22-4bc0-bd19-5ace000c1def",
+        "mediaType": "image"
+      },
+      "title": "用户定稿｜晶核与三色能量Logo",
+      "description": "用户提供的视觉基准，已用于制作运行中的大厅主视觉和微信启动图。原图不改写。"
+    },
+    {
+      "id": "prism-ui-v2-spec",
+      "type": "document",
+      "position": {
+        "x": 4536,
+        "y": 96
+      },
+      "data": {
+        "documentId": "adb1ffeb-3a15-477d-b20f-4f3ff80b01af"
+      },
+      "title": "四色割草 · 晶核UI打磨 v2"
+    }
+  ],
+  "edges": [],
+  "id": "74bd4ab2-0203-43cb-823c-5e411bbaae7e"
+}
