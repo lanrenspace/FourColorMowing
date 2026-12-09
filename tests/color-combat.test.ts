@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLACK_RATIO, displayColor, resists, rgb } from '../assets/scripts/core/color';
+import { BLACK_RATIO, COLORS, displayColor, isBlack, resists, rgb } from '../assets/scripts/core/color';
 import { freshSave, newRun } from '../assets/scripts/core/progression';
 import { Game } from '../assets/scripts/core/simulation';
-import { RULES } from '../assets/scripts/core/balance';
+import { RULES, waveKillQuota } from '../assets/scripts/core/balance';
 
 function frame(game: Game, count = 1): void {
   for (let i = 0; i < count; i++) game.advance(RULES.fixedStep);
@@ -31,6 +31,57 @@ test('一发真实普攻按配比着色，依弹道顺序穿透且不重复命�
     assert.equal(game.numbers.length, hits);
     assert.deepEqual(enemies.map(e => e.hp < 10000), enemies.map((_, i) => i < hits));
     assert.equal(game.projectiles.length, 0);
+  }
+});
+
+test('贴身重叠时黑弹沿原面向射出，仍可继续穿透', () => {
+  const save = freshSave(); save.profile.attributes = rgb(1, 1, 1);
+  const game = new Game(save, 41); game.startRun(); game.setAutoAttack(false);
+  const enemies = lineUp(game, [0, 80]);
+  game.player.facing = 0;
+  game.requestAttack(); frame(game);
+  assert.ok(game.projectiles[0].vx > 0);
+  assert.ok(game.projectiles[0].travelled > 0);
+  assert.equal(game.projectiles[0].pierces, 2);
+  frame(game, 10);
+  assert.deepEqual(enemies.map(enemy => enemy.hp < 10000), [true, true]);
+  assert.equal(game.numbers.length, 2);
+});
+
+test('真实换装的颜色属性打破黑化，补点后才恢复', () => {
+  const save = freshSave(); save.profile.attributes = rgb(20, 20, 20);
+  save.profile.highestWave = 20; save.profile.chapters.corridor.highestWave = 20;
+  save.profile.points = 2;
+  const game = new Game(save);
+  assert.equal(isBlack(game.ratio), true);
+  assert.equal(game.equipBuild({kind: 'equipment', slot: 0, id: 'rubyLens'}), true);
+  assert.deepEqual(game.colorPoints, rgb(21, 20, 20));
+  assert.equal(isBlack(game.ratio), false);
+  for (const color of ['g', 'b'] as const) assert.equal(game.upgrade({kind: 'attribute', color}), true);
+  assert.deepEqual(game.colorPoints, rgb(21, 21, 21));
+  assert.equal(isBlack(game.ratio), true);
+});
+
+test('第25波实际刷出的精英对纯同色零伤，补色或黑色可伤害', () => {
+  for (const mode of ['pure', 'mixed', 'black'] as const) {
+    const save = freshSave();
+    save.checkpoint = { ...newRun(), completed: 24, wave: 24,
+      waveKills: waveKillQuota(25, 'corridor', 41) - 1 };
+    const game = new Game(save, 41);
+    assert.equal(game.resumeCheckpoint(), true);
+    game.setAutoAttack(false);
+    assert.equal(game.enemies.length, 1);
+    const [elite] = game.enemies;
+    assert.ok(elite.elite && elite.immunity);
+    assert.equal(elite.immunity, elite.color);
+    const alternate = COLORS.find(c => c !== elite.immunity)!;
+    game.run.attributes = mode === 'black' ? rgb(3, 3, 3) : { ...rgb(), [elite.immunity]: 3, [alternate]: mode === 'mixed' ? 1 : 0 };
+    elite.x = game.player.x + 85; elite.y = game.player.y;
+    const hpBefore = elite.hp;
+    game.requestAttack(); frame(game, 12);
+    assert.equal(elite.hp < hpBefore, mode !== 'pure');
+    assert.equal(game.numbers.length, 1);
+    assert.equal(game.numbers[0].black, mode === 'black');
   }
 });
 

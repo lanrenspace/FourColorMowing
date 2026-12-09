@@ -299,7 +299,11 @@ export class GameView {
       this.text('暂无装备 / 符咒加成',248,461,14,P.muted,872,false,'left',18);
     }else visibleEffects.forEach((line,index)=>this.text(line,248,461-index*17,index===0?13:12,index===0?P.text:P.muted,kind==='equipment'?570:872,false,'left',18));
 
-    if (kind === 'equipment') this.ratioBar(game.ratio, 840, 457, 302, true);
+    if (kind === 'equipment') {
+      this.ratioBar(game.ratio, 840, 457, 302, true);
+      const { r, g, b } = game.colorPoints;
+      this.text(r + g + b ? `实际配点：红 ${r} / 绿 ${g} / 蓝 ${b}` : '无配点，使用初始色', 840, 426, 13, P.muted, 302);
+    }
     this.sectionLabel(122,385,1036,heading,subtitle,tint);
     const cardW=(1036-24)/3,cardH=132,gapX=12,rowY=[240,94];
     ids.forEach((id,index)=>{
@@ -518,11 +522,16 @@ export class GameView {
     for (const shot of game.projectiles) {
       const length = Math.hypot(shot.vx, shot.vy) || 1, nx=shot.vx/length, ny=shot.vy/length;
       const black = isBlack(shot.ratio), tint = ratioColor(shot.ratio);
-      const tail = shot.ally ? 30 : 18, tx = shot.x - nx * tail, ty = shot.y - ny * tail;
+      const remaining = shot.pierces ?? 0;
+      const tail = shot.ally ? Math.min(shot.travelled, 24 + remaining * 7) : 18;
+      const tx = shot.x - nx * tail, ty = shot.y - ny * tail;
       if (shot.ally) {
-        this.line(tx,ty,shot.x,shot.y,black?color('#E6EDF9',220):ratioColor(shot.ratio,135),8);
-        this.line(tx+nx*2,ty+ny*2,shot.x,shot.y,tint,black?5:3);
-        this.polygon(shot.x,shot.y,8,4,tint,Math.atan2(ny,nx),black?'#E6EDF9':undefined);
+        const rim = black ? '#E6EDF9' : '#BAC5D8';
+        if (tail > 0) {
+          this.line(tx, ty, shot.x, shot.y, color(rim, black ? 220 : 110), 7 + remaining);
+          this.line(tx, ty, shot.x, shot.y, tint, black ? 6 : 4);
+        }
+        this.polygon(shot.x, shot.y, 8, 4, tint, Math.atan2(ny,nx), rim);
       } else {
         this.line(tx,ty,shot.x,shot.y,black?color('#ABB7CE',190):ratioColor(shot.ratio,115),7);
         this.line(tx+nx*5,ty+ny*5,shot.x-nx*4,shot.y-ny*4,tint,black?4:2);
@@ -777,7 +786,7 @@ export class GameView {
     if (black) { this.rect(x + width - 17, y - 25, 18, 15, HEX.k); }
     this.rect(x + width - 16, y - 24, 16, 13, ratioColor(ratio));
     const detail = `R${Math.round(ratio.r * 100)}% G${Math.round(ratio.g * 100)}% B${Math.round(ratio.b * 100)}%`;
-    this.text(`${detail}   ${black ? 'K 黑化 · ' : ''}${targets}目标${!compact && !black ? ' · 等比变黑' : ''}`, x, y - 17, compact ? 14 : 16, black ? P.text : P.muted, width - 23);
+    this.text(`${detail} · ${black ? '黑化' : '未黑化'} · ${targets}目标`, x, y - 17, compact ? 14 : 16, black ? P.text : P.muted, width - 23);
   }
   private card(x: number, y: number, w: number, h: number, tint: string): void {
     this.bevel(x, y-4, w, h, '#02070C', undefined, 13);

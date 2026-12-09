@@ -60,12 +60,16 @@ export const freshSave = (): SaveData => ({ version: SAVE_VERSION, profile: newP
 export const chapterUnlocked = (profile: Profile, chapter: ChapterId): boolean =>
   chapter === 'corridor' || profile.chapters.corridor.trialClears > 0;
 
-export function playerRatio(profile: Profile, run: Run, equipmentWeight = buildEffects(profile.build).colorWeight): RGB {
-  const weights = rgb();
-  for (const c of COLORS) weights[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c];
+export function playerColorPoints(profile: Profile, run: Run, equipmentWeight = buildEffects(profile.build).colorWeight): RGB {
+  const points = rgb();
+  for (const c of COLORS) points[c] = profile.attributes[c] + run.attributes[c] + equipmentWeight[c];
+  return points;
+}
+export function playerRatio(profile: Profile, run: Run, equipmentWeight?: RGB): RGB {
+  const points = playerColorPoints(profile, run, equipmentWeight);
   // The selected starter color only applies while no source supplies a color point.
-  if (COLORS.every(c => weights[c] === 0)) weights[profile.mainColor] = 1;
-  return normalize(weights);
+  if (COLORS.every(c => points[c] === 0)) points[profile.mainColor] = 1;
+  return normalize(points);
 }
 export function playerBonuses(profile: Profile, run: Run): Bonuses {
   const bonuses = noBonuses();

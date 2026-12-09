@@ -27,6 +27,7 @@
             "scripts\\core\\simulation.ts",
             "scripts\\platform\\WeChatPlatform.ts",
             "scripts\\presentation\\WorldView3D.ts",
+            "scripts\\ui\\buildPresentation.ts",
             "scripts\\ui\\GameView.ts",
             "scenes\\Main.scene",
             "resources\\art\\logo.png",
@@ -47,14 +48,6 @@
             "resources\\art\\icons\\attack.png",
             "resources\\art\\icons\\b.png",
             "resources\\art\\icons\\bomb.png",
-            "resources\\art\\icons\\coin.png",
-            "resources\\art\\icons\\core.png",
-            "resources\\art\\icons\\g.png",
-            "resources\\art\\icons\\k.png",
-            "resources\\art\\icons\\point.png",
-            "resources\\art\\icons\\pulse.png",
-            "resources\\art\\icons\\r.png",
-            "scripts\\ui\\buildPresentation.ts",
             "resources\\art\\icons\\build-blackSeal.png",
             "resources\\art\\icons\\build-echoCore.png",
             "resources\\art\\icons\\build-echoWard.png",
@@ -65,7 +58,14 @@
             "resources\\art\\icons\\build-sapphirePrism.png",
             "resources\\art\\icons\\build-stillwater.png",
             "resources\\art\\icons\\build-verdantRotor.png",
-            "resources\\art\\icons\\build-wildfire.png"
+            "resources\\art\\icons\\build-wildfire.png",
+            "resources\\art\\icons\\coin.png",
+            "resources\\art\\icons\\core.png",
+            "resources\\art\\icons\\g.png",
+            "resources\\art\\icons\\k.png",
+            "resources\\art\\icons\\point.png",
+            "resources\\art\\icons\\pulse.png",
+            "resources\\art\\icons\\r.png"
         ]
     }
 }

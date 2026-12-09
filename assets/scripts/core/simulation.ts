@@ -2,7 +2,7 @@ import { ChapterId, CHAPTERS, TRIAL_WAVES, isChapterId } from './chapters';
 import { EnemyKind, RULES, SINGLE, SKILLS, SkillKey, bossVolleyOffsets, waveConfig, waveKillQuota } from './balance';
 import { BLACK_RATIO, Bonuses, COLORS, ColorKey, DamageColor, RGB, Resistances, SlowState, applyBlueSlow, clamp, damage, enemyResistances, isBlack, newSlow, noBonuses, projectilePierceCount, tickSlow } from './color';
 import { BuildItem, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENT_MILESTONES, TalentId, buildEffects, equip, learnTalent, newBuild, resetTalents } from './builds';
-import { SAVE_VERSION, PermanentItem, Profile, Run, SaveData, ShopItemId, ShopStock, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, buyPermanent, buyTemporary, chapterUnlocked, clone, freshSave, newRun, playerBonuses, playerRatio, playerResistance, refreshPrice, shopOffer } from './progression';
+import { SAVE_VERSION, PermanentItem, Profile, Run, SaveData, ShopItemId, ShopStock, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, buyPermanent, buyTemporary, chapterUnlocked, clone, freshSave, newRun, playerBonuses, playerColorPoints, playerRatio, playerResistance, refreshPrice, shopOffer } from './progression';
 
 export type Phase = 'lobby' | 'battle' | 'shop' | 'paused' | 'dead' | 'victory';
 export interface Point { x: number; y: number }
@@ -107,6 +107,7 @@ export class Game {
     this.initialSeed = seed;
     this.waveSeed = new SeededRandom(seed);
   }
+  get colorPoints(): RGB { return playerColorPoints(this.profile, this.run, this.activeBuild.colorWeight); }
   get ratio(): RGB { return playerRatio(this.profile, this.run, this.activeBuild.colorWeight); }
   get modifiers() { return this.activeBuild; }
   get maxHp(): number { return RULES.playerHp + this.modifiers.maxHp; }
@@ -373,7 +374,7 @@ export class Game {
     const firing = this.autoAttack || this.attackHeld || this.attackRequest > 0;
     if (firing && this.attackClock <= 0 && target && distanceSquared(target, this.player) <= this.player.attackRange ** 2) {
       this.attackRequest = 0;
-      this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+      if (distanceSquared(target, this.player) > 0) this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
       this.player.recoil = 0.12;
       this.fire(this.player, target, true, RULES.baseDamage, this.ratio, RULES.bulletSpeed, this.bonuses, this.player.attackRange);
       this.attackClock += 1 / (RULES.attacksPerSecond * (1 + Math.min(1, this.ratio.g * 0.4)) * (1 + this.modifiers.attackSpeed) * (1 - this.player.slow.amount));
@@ -524,9 +525,11 @@ export class Game {
     if (this.projectiles.length >= 480) return;
     if (ally) this.stats.shots++;
     this.cue(ally ? 'playerShot' : 'enemyShot');
-    const dx = target.x - origin.x, dy = target.y - origin.y, length = Math.hypot(dx, dy) || 1;
-    this.addEffect({ x: origin.x + dx / length * 22, y: origin.y + dy / length * 22, kind: 'shot', radius: ally ? 19 : 14, ratio, life: 0.12, duration: 0.12 });
-    this.projectiles.push({ id: ++this.sequence, x: origin.x, y: origin.y, vx: dx / length * speed, vy: dy / length * speed,
+    const dx = target.x - origin.x, dy = target.y - origin.y, length = Math.hypot(dx, dy);
+    // A point-blank overlap still fires down the aim direction, rather than freezing a piercing bolt at its origin.
+    const nx = length ? dx / length : Math.cos(this.player.facing), ny = length ? dy / length : Math.sin(this.player.facing);
+    this.addEffect({ x: origin.x + nx * 22, y: origin.y + ny * 22, kind: 'shot', radius: ally ? 19 : 14, ratio, life: 0.12, duration: 0.12 });
+    this.projectiles.push({ id: ++this.sequence, x: origin.x, y: origin.y, vx: nx * speed, vy: ny * speed,
       // Enemy bullets have no timer or travel limit. Cull them beyond the active world around the player.
       life: ally ? range / speed : Infinity, range: ally ? range : Infinity, travelled: 0, ally, base, ratio: clone(ratio), bonuses: clone(bonuses),
       pierces: ally ? projectilePierceCount(ratio) : 0 });
