@@ -18,7 +18,10 @@ export interface Projectile extends Point {
   pierces?: number; hitIds?: Set<number>;
 }
 export interface Effect extends Point { kind: 'hit' | 'bomb' | 'pulse' | 'shot' | 'hurt' | 'shatter'; radius: number; ratio: RGB; life: number; duration: number }
-export interface FloatingDamage extends Point { amount: number; ratio: RGB; black: boolean; life: number }
+export interface FloatingDamage extends Point { amount: number; ratio: RGB; black: boolean; life: number; pooled: boolean }
+export interface EnemyDamageEvent extends Point { amount: number; ratio: RGB; black: boolean; isCrit: boolean }
+export interface GoldDrop extends Point { elite: boolean }
+export interface BattleFeedbackEvent { kind: 'hit' | 'heal'; currentHp: number; maxHp: number; heavy: boolean }
 
 export type AudioCue = 'playerShot' | 'enemyShot' | 'hit' | 'playerHit' | 'skillBomb' | 'skillPulse' | 'waveStart' | 'waveClear' | 'purchase' | 'rebirth' | 'death' | 'victory';
 
@@ -76,6 +79,26 @@ export class Game {
   lastWave: { wave: number; seconds: number; coins: number; hp: number; dealt: number; taken: number; shots: number; skills: number; kills: number } | null = null;
   private waveStartMoney = 0;
   private cueQueue: AudioCue[] = [];
+  private enemyDamageEvents: EnemyDamageEvent[] = [];
+  drainEnemyDamageEvents(): EnemyDamageEvent[] {
+    const events = this.enemyDamageEvents;
+    this.enemyDamageEvents = [];
+    return events;
+  }
+  private goldDrops: GoldDrop[] = [];
+  private battleFeedbackEvents: BattleFeedbackEvent[] = [];
+  drainGoldDrops(): GoldDrop[] {
+    if (!this.goldDrops.length) return this.goldDrops;
+    const drops = this.goldDrops;
+    this.goldDrops = [];
+    return drops;
+  }
+  drainBattleFeedbackEvents(): BattleFeedbackEvent[] {
+    if (!this.battleFeedbackEvents.length) return this.battleFeedbackEvents;
+    const events = this.battleFeedbackEvents;
+    this.battleFeedbackEvents = [];
+    return events;
+  }
   get hasCheckpoint(): boolean { return this.checkpoint !== null; }
   drainAudioCues(): AudioCue[] { const cues = this.cueQueue; this.cueQueue = []; return cues; }
   private cue(value: AudioCue): void { if (this.cueQueue.length < 96) this.cueQueue.push(value); }
@@ -180,6 +203,7 @@ export class Game {
   }
   private enterRun(): void {
     this.clearCombat();
+    this.battleFeedbackEvents = [];
     if (this.run.seed === null) {
       this.run.seed = (this.initialSeed ?? Math.floor(Math.random() * 0x100000000)) >>> 0;
       this.run.stock = this.rollStock(this.run.seed ^ 0x76b5124d, 0);
@@ -473,7 +497,7 @@ export class Game {
         enemy.y += enemy.chargeY * 340 * dt;
         enemy.chargeTime = Math.max(0, enemy.chargeTime - dt);
         if (enemy.contactClock === 0 && segmentDistanceSquared(this.player, previous, enemy) < (enemy.radius + RULES.playerRadius) ** 2) {
-          this.hitPlayer(enemy.baseDamage, enemy.ratio, noBonuses()); enemy.contactClock = 0.8;
+          this.hitPlayer(enemy.baseDamage, enemy.ratio, noBonuses(), true); enemy.contactClock = 0.8;
         }
         return;
       }
@@ -513,7 +537,7 @@ export class Game {
       enemy.y += enemy.chargeY * 410 * dt;
       enemy.chargeTime -= dt;
       if (segmentDistanceSquared(this.player,{x:oldX,y:oldY},enemy)<=(enemy.radius+RULES.playerRadius)**2 && enemy.contactClock===0) {
-        this.hitPlayer(enemy.baseDamage*1.4,enemy.ratio,noBonuses());enemy.contactClock=0.7;
+        this.hitPlayer(enemy.baseDamage * 1.4, enemy.ratio, noBonuses(), true); enemy.contactClock = 0.7;
       }
     } else if (enemy.warning > 0) {
       enemy.warning -= dt;
@@ -595,7 +619,7 @@ export class Game {
     }
     this.projectiles = this.projectiles.filter(p => p.life > 0);
   }
-  private hitEnemy(enemy: Enemy, base: number, ratio: RGB, bonuses: Bonuses): void {
+  private hitEnemy(enemy: Enemy, base: number, ratio: RGB, bonuses: Bonuses, isCrit = false): void {
     if (enemy.hp <= 0) return;
     const result = damage(base, ratio, bonuses, enemy.resistance, enemy.immunity);
     if (result.amount <= 0) {
@@ -607,23 +631,30 @@ export class Game {
     enemy.hp -= result.amount;
     enemy.hitTime = 0.18;
     applyBlueSlow(enemy.slow, enemy.immunity === 'b' && !result.black ? 0 : ratio.b, 1 + this.modifiers.blueSlow);
-    this.addNumber(enemy, result.amount, ratio, result.black);
+    this.addNumber(enemy, result.amount, ratio, result.black, true);
+    if (this.enemyDamageEvents.length < 128) {
+      this.enemyDamageEvents.push({ x: enemy.x, y: enemy.y, amount: result.amount, ratio, black: result.black, isCrit });
+    }
     this.addEffect({ x: enemy.x, y: enemy.y, kind: enemy.hp <= 0 ? 'shatter' : 'hit', radius: enemy.hp <= 0 ? 60 : 26, ratio, life: enemy.hp <= 0 ? 0.45 : 0.22, duration: enemy.hp <= 0 ? 0.45 : 0.22 });
     if (enemy.hp <= 0) {
       this.stats.kills++;
       this.run.waveKills++;
       const reward = this.config.reward * (enemy.kind === 'boss' ? 15 : enemy.elite ? 3 : 1);
-      this.run.money += Math.floor(reward * (1 + this.modifiers.coinBonus));
+      const gained = Math.floor(reward * (1 + this.modifiers.coinBonus));
+      this.run.money += gained;
+      if (gained > 0 && this.goldDrops.length < 30) this.goldDrops.push({ x: enemy.x, y: enemy.y, elite: enemy.elite || enemy.kind === 'boss' });
     }
   }
-  private hitPlayer(base: number, ratio: RGB, bonuses: Bonuses): void {
+  private hitPlayer(base: number, ratio: RGB, bonuses: Bonuses, heavy = false): void {
     if (this.phase !== 'battle') return;
     const result = damage(base, ratio, bonuses, this.resistance);
     result.amount *= Math.max(0.5, 1 + this.modifiers.damageTaken);
     this.cue('playerHit');
-    this.stats.taken += Math.min(this.player.hp, result.amount);
-    this.player.hp = Math.max(0, this.player.hp - result.amount);
+    const previousHp = this.player.hp;
+    this.stats.taken += Math.min(previousHp, result.amount);
+    this.player.hp = Math.max(0, previousHp - result.amount);
     this.player.hitTime = 0.22;
+    if (this.player.hp < previousHp) this.queueBattleFeedback('hit', heavy);
     this.addEffect({ x: this.player.x, y: this.player.y, kind: 'hurt', radius: 42, ratio, life: 0.25, duration: 0.25 });
     applyBlueSlow(this.player.slow, ratio.b);
     this.addNumber(this.player, result.amount, ratio, result.black);
@@ -671,10 +702,16 @@ export class Game {
       this.finishRun('victory', reward);
     } else {
       if (this.run.stock) this.run.stock = this.rollStock(this.run.stock.rng, 0);
-      this.player.hp = Math.min(this.maxHp, this.player.hp + this.maxHp * 0.15);
+      const previousHp = this.player.hp;
+      this.player.hp = Math.min(this.maxHp, previousHp + this.maxHp * 0.15);
+      if (this.player.hp > previousHp) this.queueBattleFeedback('heal');
       this.cue('waveClear');
       this.beginWave();
     }
+  }
+  private queueBattleFeedback(kind: BattleFeedbackEvent['kind'], heavy = false): void {
+    this.battleFeedbackEvents.push({ kind, currentHp: this.player.hp, maxHp: this.maxHp, heavy });
+    if (this.battleFeedbackEvents.length > 96) this.battleFeedbackEvents.shift();
   }
   private capturePlayer(): void {
     this.run.resume = { x: this.player.x, y: this.player.y, hp: this.player.hp, cooldowns: { ...this.cooldowns } };
@@ -700,13 +737,14 @@ export class Game {
     this.revision++;
   }
   private clearCombat(): void {
-    this.enemies = []; this.projectiles = []; this.effects = []; this.numbers = [];
+    this.enemies = []; this.projectiles = []; this.effects = []; this.numbers = []; this.goldDrops = [];
+    this.enemyDamageEvents = [];
     this.movement = { x: 0, y: 0 }; this.accumulator = 0;
     this.clearAttackInput();
   }
-  private addNumber(origin: Point, amount: number, ratio: RGB, black: boolean): void {
+  private addNumber(origin: Point, amount: number, ratio: RGB, black: boolean, pooled = false): void {
     if (this.numbers.length >= 48) this.numbers.shift();
-    this.numbers.push({ x: origin.x, y: origin.y + 20, amount, ratio, black, life: 0.6 });
+    this.numbers.push({ x: origin.x, y: origin.y + 20, amount, ratio, black, life: 0.6, pooled });
   }
   private addEffect(effect: Effect): void {
     if (this.effects.length >= 100) this.effects.shift();

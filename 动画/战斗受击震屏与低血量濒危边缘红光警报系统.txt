@@ -202,11 +202,3 @@ public onHeal(amount: number) {
 }
 
 
-3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
-请帮我在战斗场景中接入【受击屏幕微震与低血量全屏边缘红光警报】系统：
-1. 创建脚本 `assets/scripts/vfx/BattleFeedbackManager.ts`（使用我提供的代码）。
-2. 在战斗场景 `Canvas`（或 `BattleController`）节点上挂载 `BattleFeedbackManager` 组件：
-   - 将 `shakeTargetNode` 绑定为战场根节点（如 `World_Root` 或 `Main Camera`，确保摇杆和技能按钮不会被震偏）；
-   - `lowHpVignetteNode` 可保持留空（脚本会自动用 `Graphics` 生成全屏多层渐变红框警报，不阻挡触摸点击）。
-3. 在玩家受击扣血逻辑中调用 `BattleFeedbackManager.instance.shakeScreen()`（普通受击幅度 7，冲锋怪撞击重击幅度 15），并在每次血量变化（受击/回血）后调用 `BattleFeedbackManager.instance.updatePlayerHpState(currentHp, maxHp)`。
-

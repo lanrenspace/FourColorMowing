@@ -29,6 +29,10 @@ test('一发真实普攻按配比着色，依弹道顺序穿透且不重复命�
     frame(game, 25);
     assert.equal(game.stats.shots, 1);
     assert.equal(game.numbers.length, hits);
+    const feedback = game.drainEnemyDamageEvents();
+    assert.equal(feedback.length, hits);
+    assert.ok(feedback.every(hit => hit.amount > 0 && hit.black === (hits === 4) && !hit.isCrit));
+    assert.deepEqual(game.drainEnemyDamageEvents(), []);
     assert.deepEqual(enemies.map(e => e.hp < 10000), enemies.map((_, i) => i < hits));
     assert.equal(game.projectiles.length, 0);
   }
@@ -93,6 +97,7 @@ test('同色普攻不能伤害免疫精英，补色后可打；战技遵循同�
   assert.equal(enemy.hp, 10000);
   assert.equal(game.numbers[0].amount, 0);
   assert.equal(game.stats.dealt, 0);
+  assert.deepEqual(game.drainEnemyDamageEvents(), []);
   game.run.attributes.b = 1;
   game.requestAttack(); frame(game, 20);
   assert.ok(enemy.hp < 10000);
@@ -105,6 +110,10 @@ test('同色普攻不能伤害免疫精英，补色后可打；战技遵循同�
   game.run.skills.pulse = 1;
   assert.equal(game.cast('pulse'), true);
   assert.equal(game.numbers.at(-1)?.black, true);
+  const [shot, bomb, pulse] = game.drainEnemyDamageEvents();
+  assert.deepEqual(shot.ratio, rgb(0.75, 0, 0.25));
+  assert.deepEqual(bomb.ratio, shot.ratio);
+  assert.equal(pulse.black, true);
 });
 
 test('正式第15波刷出黑色首领，三色抗性等量并能发射黑弹', () => {

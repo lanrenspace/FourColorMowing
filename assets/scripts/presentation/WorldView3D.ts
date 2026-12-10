@@ -72,6 +72,7 @@ export class WorldView3D {
     this.meshes.set('arena-garden',utils.createMesh({positions,colors:gardenColors,indices}));
 
   }
+  get shakeTargetNode(): Node { return this.world; }
   resize(height:number):void {this.camera.orthoHeight=height;}
   render(game:Game,time:number,lowEffects=false):void {
     const battle = game.phase === 'battle' || game.phase === 'paused' || game.phase === 'shop';

@@ -168,13 +168,4 @@ export class SettingsPopup extends Component {
     }
 }
 
-3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
-请帮我创建通用弹窗果冻弹性动画组件 `PopupAnim.ts`，并应用到所有弹窗界面：
-1. 创建脚本 `assets/scripts/ui/PopupAnim.ts`（使用我提供的代码）。
-2. 检查【局内随机商店弹窗】、【系统设置弹窗】、【装备与符咒弹窗】的预制体结构，确保每个弹窗根节点下包含：
-   - `Mask_Bg`：全屏暗色半透明遮罩节点（挂载 `BlockInputEvents` 防止点击穿透）；
-   - `Panel_Content`：居中对齐的弹窗主体框节点。
-3. 在这些弹窗根节点上挂载 `PopupAnim` 组件，分别绑定 `maskNode` 和 `contentNode`（保持 `playOnEnable = true`，这样每次 `node.active = true` 打开弹窗时会自动触发果冻弹出动画）。
-4. 将弹窗内所有关闭/返回按钮的点击事件改为调用 `popupAnim.playClose(() => { ... })`，确保收起动画播放完毕后再隐藏节点。
-
 

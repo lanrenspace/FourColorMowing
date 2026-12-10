@@ -195,10 +195,3 @@ DamageTextManager.instance?.showDamage(
     isCrit             // 是否触发暴击或属性克制
 );
 
-3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
-请帮我在战斗场景中接入【四色属性 + 暴击伤害飘字对象池】系统：
-1. 创建脚本 `assets/scripts/vfx/DamageTextManager.ts`（使用我提供的代码）。
-2. 创建一个伤害数字预制体 `Item_DamageText.prefab`：根节点挂载 `Label`（字号 26，加粗，启用 `LabelOutline` 黑色描边 width=2）和 `UIOpacity` 组件。
-3. 在战斗界面 `Canvas` 下创建全屏节点 `VFX_DamageTextLayer`（层级放在怪物之上、HUD 按钮之下），挂载 `DamageTextManager` 组件并绑定预制体与容器节点。
-4. 在怪物受击扣血逻辑中，根据当前技能/普攻的颜色传入对应的 `DamageElement`（红/绿/蓝/黑化）及 `isCrit` 标志，调用 `DamageTextManager.instance.showDamage()`。
-

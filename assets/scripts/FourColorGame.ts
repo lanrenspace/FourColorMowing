@@ -14,6 +14,7 @@ import { WorldView3D } from './presentation/WorldView3D';
 import { GameView, JoystickState, StorageState } from './ui/GameView';
 import { Preferences, loadPreferences, savePreferences } from './core/preferences';
 import { FourColorAudio } from './audio/FourColorAudio';
+import { BattleFeedbackManager } from './vfx/BattleFeedbackManager';
 
 const { ccclass } = _decorator;
 
@@ -22,6 +23,7 @@ export class FourColorGame extends Component {
   private model!: Game;
   private renderer!: GameView;
   private world!: WorldView3D;
+  private feedback!: BattleFeedbackManager;
   private audio!: FourColorAudio;
   private previewFixture = false;
   private preferences!: Preferences;
@@ -105,7 +107,15 @@ export class FourColorGame extends Component {
       },
       previewSound: () => this.audio.playCues(['purchase']),
       recover: () => this.recover(), retrySave: () => { this.persist(true); this.dirty = true; },
-    }, () => { this.dirty = true; }, this.preferences);
+    }, () => { this.dirty = true; }, this.preferences, mask => {
+      // Route mask touches through the same controls while BlockInputEvents stops propagation.
+      mask.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
+      mask.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
+      mask.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
+      mask.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
+    });
+    this.feedback = this.canvasNode.addComponent(BattleFeedbackManager);
+    this.feedback.shakeTargetNode = this.world.shakeTargetNode;
     // Creator converts desktop mouse gestures into touch events too.
     input.on(Input.EventType.TOUCH_START, this.onTouchStart, this);
     input.on(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
@@ -160,6 +170,7 @@ export class FourColorGame extends Component {
     }
     this.audio.playCues(this.model.drainAudioCues());
     if (this.model.phase !== phase) { this.clearInput(); this.dirty = true; }
+    this.updateBattleFeedback();
     this.world.render(this.model, phase === 'lobby' ? this.elapsed : this.model.totalSeconds, this.preferences.lowEffects);
     this.persist();
     const diagnosticsChanged = this.renderer.showingSettings && this.drawnAudioStatus !== this.audio.statusText;
@@ -176,8 +187,10 @@ export class FourColorGame extends Component {
     const key = `${frame.width}/${frame.height}/${this.camera.orthoHeight}`;
     if (key === this.combatSizeKey) return;
     this.combatSizeKey = key;
+    const halfHeight = this.camera.orthoHeight;
     this.combatControls = combatLayout(makeCombatViewport(screen?.width ?? frame.width, screen?.height ?? frame.height,
-      this.camera.orthoHeight, screen?.insets, screen?.menu));
+      halfHeight, screen?.insets, screen?.menu));
+    this.feedback.resizeVignette(2 * halfHeight * frame.width / Math.max(1, frame.height), 2 * halfHeight);
   }
   private draw(): void {
     this.refreshCombatControls();
@@ -188,10 +201,27 @@ export class FourColorGame extends Component {
     this.renderer.render(this.model, this.joystick, this.storage, this.safeMargin, this.elapsed, sideSpace, this.drawnAudioStatus, this.combatControls);
     this.dirty = false; this.uiClock = 0;
   }
+  private updateBattleFeedback(): void {
+    const events = this.model.drainBattleFeedbackEvents();
+    const feedback = BattleFeedbackManager.instance;
+    if (!feedback) return;
+    if (this.model.phase !== 'battle' || this.renderer.blocking) {
+      feedback.reset();
+      return;
+    }
+    feedback.lowEffects = this.preferences.lowEffects;
+    for (const event of events) {
+      if (event.kind === 'hit') feedback.shakeScreen(event.heavy ? 15 : 7, event.heavy ? 0.24 : 0.16);
+      feedback.updatePlayerHpState(event.currentHp, event.maxHp);
+    }
+    // Checkpoint restoration replaces the player without emitting a damage or heal event.
+    feedback.updatePlayerHpState(this.model.player.hp, this.model.maxHp);
+  }
   private perform(action: () => unknown): void {
     const phase = this.model.phase;
     action();
     if (this.model.phase !== phase) this.clearInput();
+    this.updateBattleFeedback();
     this.persist(); this.dirty = true;
   }
   private persist(force = false): void {
@@ -208,7 +238,7 @@ export class FourColorGame extends Component {
     try {
       this.model = new Game(this.saves.recoverBackup());
       this.storage = { text: '', writable: true, canRecover: false, failed: false };
-      this.savedRevision = this.model.revision; this.clearInput(); this.renderer.dismiss(); this.dirty = true;
+      this.savedRevision = this.model.revision; this.clearInput(); this.dirty = true;
     } catch {
       this.storage.text = '恢复失败，原数据未覆盖。请检查本地存储后重试。'; this.dirty = true;
     }
@@ -228,7 +258,7 @@ export class FourColorGame extends Component {
   private onTouchStart(event: EventTouch): void {
     this.audio.unlock();
     const p = event.getLocation(), point = this.pointer(p.x, p.y), id = event.getID();
-    if (id === null) return;
+    if (id === null || this.renderer.popupInputLocked) return;
     const volume = this.renderer.volumeControlAt(point);
     if (volume) {
       // Keep a single owner for each slider, even when two fingers land together.
@@ -304,12 +334,8 @@ export class FourColorGame extends Component {
     if (this.keys.has(event.keyCode)) return;
     this.keys.add(event.keyCode);
     if (event.keyCode === KeyCode.ESCAPE) {
-      if (this.renderer.blocking) { this.renderer.dismiss(); this.clearInput(); }
-      else this.perform(() => {
-        if (this.model.phase === 'shop') this.model.closeShop();
-        else if (this.model.phase === 'paused') this.model.resume();
-        else this.model.pause();
-      });
+      if (this.renderer.dismiss()) this.clearInput();
+      else if (this.model.phase === 'battle') this.perform(() => this.model.pause());
     }
     if (this.renderer.blocking) return;
     if (event.keyCode === KeyCode.DIGIT_1) this.cast('bomb');
@@ -325,7 +351,7 @@ export class FourColorGame extends Component {
     this.model.clearAttackInput();
     this.model.setMovement(0, 0);
   }
-  private onHide(): void { this.clearInput(); this.model.pause(); this.audio.pauseForBackground(); this.persist(true); this.dirty = true; }
+  private onHide(): void { this.clearInput(); this.model.pause(); this.feedback.reset(); this.audio.pauseForBackground(); this.persist(true); this.dirty = true; }
   private onShow(): void { this.refreshScreenInfo(); this.clearInput(); this.audio.resumeAfterBackground(); this.dirty = true; }
   private refreshScreenInfo(): void {
     this.safeMargin = this.platform.rightSafeMargin(); this.combatScreen = this.platform.combatScreen();

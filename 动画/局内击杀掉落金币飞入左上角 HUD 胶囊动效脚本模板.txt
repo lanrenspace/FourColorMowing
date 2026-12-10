@@ -197,14 +197,3 @@ public onDie(rewardGold: number) {
 }
 
 
-3. 发给 OhMyGame Agent 的一键落地指令（直接复制）
-
-你可以直接把上面这段代码和下面的配置指令一起发给 OhMyGame：
-请帮我在战斗场景中接入【击杀怪物掉落金币飞入左上角胶囊】的动效系统：
-1. 创建脚本 `assets/scripts/vfx/GoldFlyManager.ts`（使用我提供的对象池+二阶贝塞尔弧线代码）。
-2. 使用切图素材中的【小金币图标】创建一个名为 `Item_FlyGold.prefab` 的预制体（尺寸设为 `28x28px`）。
-3. 在战斗界面 `Canvas` 下创建一个全屏无遮挡的顶层节点 `VFX_GoldLayer`，挂载 `GoldFlyManager` 组件，并将 `goldCoinPrefab` 绑定为 `Item_FlyGold.prefab`，`targetGoldIcon` 绑定为左上角金币胶囊框内的金币图标节点，`effectLayer` 绑定为 `VFX_GoldLayer` 自身。
-4. 在怪物死亡逻辑中调用 `GoldFlyManager.instance.playGoldFly(enemyWorldPos, dropVisualCount, callback)`，普通怪传 2~3 枚，精英怪传 6~8 枚，并在回调中刷新左上角金币数值。
-
-
-

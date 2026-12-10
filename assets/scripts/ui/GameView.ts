@@ -1,4 +1,4 @@
-import { builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Sprite, SpriteFrame, Texture2D, Tween, tween, UIOpacity, UITransform, resources } from 'cc';
+import { BlockInputEvents, builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Prefab, Sprite, SpriteFrame, Texture2D, Tween, tween, UIOpacity, UITransform, Vec3, math, resources } from 'cc';
 import { ChapterId, CHAPTERS, CHAPTER_IDS, TRIAL_WAVES } from '../core/chapters';
 import { Preferences, defaultPreferences } from '../core/preferences';
 import { RULES, COLOR_NAMES, SKILLS, SkillKey, bossVolleyOffsets, pricePermanentSkill, waveConfig } from '../core/balance';
@@ -8,6 +8,10 @@ import { CombatLayout, ControlRect, combatLayout, containsControl, killFillRange
 import { Game, Point, VIEW_CENTER } from '../core/simulation';
 import { BuildItem, BuildSlot, CHARM_IDS, CHARMS, CharmId, EQUIPMENT_IDS, EQUIPMENT, EquipmentId, TALENT_IDS, TALENTS, TalentId, TALENT_RESET_COST, availableTalents, canEquip, canLearnTalent } from '../core/builds';
 import { CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem } from './buildPresentation';
+import { NumberRoller } from './NumberRoller';
+import { PopupAnim } from './PopupAnim';
+import { GoldFlyManager } from '../vfx/GoldFlyManager';
+import { DamageTextManager, damageElement } from '../vfx/DamageTextManager';
 
 const P = { bg: '#08101D', panel: '#122237', raised: '#22364D', line: '#52677D', text: '#F9ECD7', muted: '#ADBFD1', gold: '#F1C98A', cyan: '#8ACFD3' };
 const HEX: Record<DamageColor, string> = { r: '#EF5261', g: '#47D99C', b: '#528FFF', k: '#DDE5F2' };
@@ -43,13 +47,25 @@ export interface Actions {
   chapter(key: ChapterId): void; mainColor(key: ColorKey): void; recover(): void; retrySave(): void;
   equip(item: BuildItem): void; talent(id: TalentId): void; resetTalents(): void;
 }
+interface PopupLayer {
+  anim: PopupAnim;
+  mask: Graphics;
+  graphics: Graphics;
+  art: Node;
+  words: Node;
+  dismiss: () => void;
+}
 interface HitBox { x: number; y: number; w: number; h: number; shape?: 'circle'; enabled: boolean; action: () => void }
 export interface JoystickState { origin: Point; current: Point; active: boolean }
 export interface StorageState { text: string; writable: boolean; canRecover: boolean; failed: boolean }
 
 /** Canvas UI over the real 3D world. Text, cooldowns and interaction remain data-driven. */
 export class GameView {
-  private readonly graphics: Graphics;
+  private readonly baseGraphics: Graphics;
+  private graphics: Graphics;
+  private readonly popups = new Map<string, PopupLayer>();
+  private popupStack: PopupLayer[] = [];
+  private drawingPopup: PopupLayer | null = null;
   private readonly background: Sprite;
   private readonly pedestal: Node;
   private readonly rings: Sprite;
@@ -61,6 +77,12 @@ export class GameView {
   private pedestalMotion: Tween<{ phase: number }> | null = null;
   private readonly iconLayer: Node;
   private readonly textLayer: Node;
+  private readonly goldLabel: Label;
+  private readonly goldRoller: NumberRoller;
+  private readonly goldIcon: Sprite;
+  private readonly goldFly: GoldFlyManager;
+  private readonly damageText: DamageTextManager;
+  private goldRun: Game['run'] | null = null;
   private readonly attackButton: Node;
   private readonly attackLayers: Sprite[];
   private rightMargin = 34;
@@ -91,7 +113,13 @@ export class GameView {
   private iconUsed = 0;
   private destroyed = false;
   private upgradeTab: 'attribute' | 'skill' | 'resistance' = 'attribute';
-  constructor(private readonly root: Node, private readonly actions: Actions, private readonly assetsReady: () => void = () => {}, private readonly preferences: Preferences = defaultPreferences()) {
+  constructor(
+    private readonly root: Node,
+    private readonly actions: Actions,
+    private readonly assetsReady: () => void = () => {},
+    private readonly preferences: Preferences = defaultPreferences(),
+    private readonly bindPopupInput: (mask: Node) => void = () => {},
+  ) {
     this.tutorial = !preferences.tutorialSeen;
     const backgroundNode = new Node('UIBackground'); backgroundNode.layer = Layers.Enum.UI_2D; root.addChild(backgroundNode);
     this.background = backgroundNode.addComponent(Sprite); this.background.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -115,9 +143,44 @@ export class GameView {
     this.scan = this.pedestalSprite('VFX_FrontScanAndParticles', 220, 161, 0, true);
     this.scanOpacity = this.scan.node.addComponent(UIOpacity);
     const graphicsNode = new Node('Panels'); graphicsNode.layer = Layers.Enum.UI_2D; root.addChild(graphicsNode);
-    this.graphics = graphicsNode.addComponent(Graphics);
+    this.baseGraphics = this.graphics = graphicsNode.addComponent(Graphics);
     this.iconLayer = new Node('UIArtwork'); this.iconLayer.layer = Layers.Enum.UI_2D; root.addChild(this.iconLayer);
     this.textLayer = new Node('UIWords'); this.textLayer.layer = Layers.Enum.UI_2D; root.addChild(this.textLayer);
+    this.goldLabel = this.createLabel('GoldAmount');
+    this.goldLabel.fontSize = 19; this.goldLabel.lineHeight = 27; this.goldLabel.isBold = true;
+    this.goldLabel.color = color('#FFE19A');
+    this.goldLabel.horizontalAlign = Label.HorizontalAlign.CENTER; this.goldLabel.verticalAlign = Label.VerticalAlign.CENTER;
+    this.goldRoller = this.goldLabel.node.addComponent(NumberRoller);
+    this.goldRoller.suffix = ' 金币';
+    this.goldLabel.node.active = false;
+    const goldIconNode = new Node('GoldIcon'); goldIconNode.layer = Layers.Enum.UI_2D;
+    this.textLayer.addChild(goldIconNode);
+    this.goldIcon = goldIconNode.addComponent(Sprite); this.goldIcon.sizeMode = Sprite.SizeMode.CUSTOM;
+    goldIconNode.active = false;
+    const damageLayer = new Node('VFX_DamageTextLayer'); damageLayer.layer = Layers.Enum.UI_2D;
+    const canvas = root.parent!;
+    canvas.addChild(damageLayer);
+    damageLayer.setSiblingIndex(root.getSiblingIndex());
+    damageLayer.addComponent(UITransform).setContentSize(1280, 720);
+    this.damageText = damageLayer.addComponent(DamageTextManager);
+    this.damageText.textLayer = damageLayer;
+    resources.load('prefabs/Item_DamageText', Prefab, (error, prefab) => {
+      if (error || this.destroyed) return;
+      this.damageText.damageLabelPrefab = prefab;
+      this.damageText.warmPool();
+    });
+    const goldLayer = new Node('VFX_GoldLayer'); goldLayer.layer = Layers.Enum.UI_2D;
+    root.parent!.addChild(goldLayer);
+    goldLayer.addComponent(UITransform).setContentSize(1280, 720);
+    this.goldFly = goldLayer.addComponent(GoldFlyManager);
+    this.goldFly.targetGoldIcon = goldIconNode;
+    this.goldFly.effectLayer = goldLayer;
+    resources.load('prefabs/Item_FlyGold', Prefab, (error, prefab) => {
+      if (error || this.destroyed) return;
+      this.goldFly.goldCoinPrefab = prefab;
+      this.goldFly.warmPool();
+      this.assetsReady();
+    });
     // Runtime HUD, no battle Prefab: retain a direct reference rather than a pooled icon/path lookup.
     const waveNode = new Node('BattleWaveProgress'); waveNode.layer = Layers.Enum.UI_2D; this.iconLayer.addChild(waveNode);
     const fillNode = new Node('KillFill'); fillNode.layer = Layers.Enum.UI_2D; waveNode.addChild(fillNode);
@@ -144,7 +207,7 @@ export class GameView {
       const sprite = node.addComponent(Sprite); sprite.sizeMode = Sprite.SizeMode.CUSTOM;
       return sprite;
     });
-    const icons = ['r','g','b','k','coin','point','coin-small','point-small','coin-badge','point-badge','bomb','pulse','core', ...Object.values(ATTACK_ART),
+    const icons = ['r','g','b','k','coin','point','coin-small','point-small','coin-badge','coin-badge-hud','point-badge','bomb','pulse','core', ...Object.values(ATTACK_ART),
       'system-frame','system-settings','system-help','combat-shop','combat-pause','combat-shop-ready',...EQUIPMENT_IDS.map(id=>`build-${id}`),...CHARM_IDS.map(id=>`build-${id}`)];
     for (const name of icons) resources.load(`art/icons/${name}/texture`, Texture2D, (error, texture) => {
       if (error || this.destroyed) return;
@@ -153,6 +216,7 @@ export class GameView {
     });
   }
   click(point: Point): boolean {
+    if (this.popupInputLocked) return true;
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i];
       if (this.boxContains(point,b)) {
@@ -169,10 +233,27 @@ export class GameView {
   hitTest(point: Point): boolean { return this.boxes.some(b => this.boxContains(point,b)); }
   get showingSettings(): boolean { return this.settingsOpen; }
   get blocking(): boolean { return this.chapterOpen || this.growthOpen || this.colorOpen || this.buildOpen || this.help || this.confirmAbandon || this.confirmRebirth || this.confirmReset || this.confirmRecover || this.settingsOpen || this.tutorial; }
-  dismiss(): void { this.chapterOpen = this.growthOpen = this.colorOpen = this.buildOpen = this.help = this.confirmAbandon = this.confirmRebirth = this.confirmReset = this.confirmRecover = this.settingsOpen = false; if (this.tutorial) this.finishTutorial(); }
+  private get topPopup(): PopupLayer | undefined { return this.popupStack[this.popupStack.length - 1]; }
+  get popupInputLocked(): boolean { return this.popupStack.some(popup => popup.anim.isAnimating); }
+  dismiss(): boolean {
+    const top = this.topPopup;
+    if (!top) return false;
+    this.closePopup(top.dismiss);
+    return true;
+  }
+  private closePopup(onClosed: () => void): void {
+    const top = this.topPopup;
+    if (!top || top.anim.isClosing) return;
+    top.anim.reducedMotion = this.preferences.lowEffects;
+    top.anim.playClose(() => {
+      this.boxes = [];
+      onClosed();
+      this.assetsReady();
+    });
+  }
   private finishTutorial(): void { this.tutorial = false; this.actions.settings({ tutorialSeen: true }); }
   volumeControlAt(point: Point): VolumeChannel | null {
-    if (!this.settingsOpen || point.x < VOLUME_TRACK.left - 14 || point.x > VOLUME_TRACK.right + 14) return null;
+    if (this.popupInputLocked || this.topPopup !== this.popups.get('SettingsPopup') || !this.settingsOpen || point.x < VOLUME_TRACK.left - 14 || point.x > VOLUME_TRACK.right + 14) return null;
     return VOLUME_CHANNELS.find(key => Math.abs(point.y - VOLUME_TRACK[key]) <= 23) ?? null;
   }
   dragVolume(key: VolumeChannel, x: number): void {
@@ -193,23 +274,29 @@ export class GameView {
   private sideSpace = 0;
   render(game: Game, joystick: JoystickState, storage: StorageState, rightSafeMargin: number, time: number, sideSpace = 0, audioStatus = '', controls: CombatLayout = combatLayout()): void {
     this.combatControls = controls;
+    const {left, right, top, bottom} = controls.viewport;
+    this.goldFly.node.getComponent(UITransform)!.setContentSize(right - left, top - bottom);
+    this.damageText.node.getComponent(UITransform)!.setContentSize(right - left, top - bottom);
     this.sideSpace = sideSpace;
     this.rightMargin = Math.max(34,rightSafeMargin);
     const lobby = game.phase === 'lobby';
     const backdrop = this.frames.get(lobby ? 'lobby-gate' : 'prism-gate') ?? null;
     this.background.node.active = !!backdrop && (lobby || game.phase === 'dead' || game.phase === 'victory');
     this.background.spriteFrame = backdrop;
-    this.used = 0; this.iconUsed = 0; this.boxes = []; this.graphics.clear();
+    this.popupStack = [];
+    this.goldLabel.node.parent = this.textLayer;
+    this.used = 0; this.iconUsed = 0; this.boxes = []; this.baseGraphics.clear();
     this.killProgress.node.active = false;
     if (game.phase !== 'battle' || this.blocking) this.attackButton.active = false;
     this.showPedestal(game.phase === 'lobby' && this.background.node.active);
     if (lobby) this.lobby(game,time);
     else if (game.phase === 'shop') {
       // Keep the 3D battlefield behind the modal, without HUD sprites or combat labels above it.
-      if (!this.confirmRebirth && !this.confirmRecover) this.shop(game);
+      if (!this.confirmRebirth && !this.confirmRecover) this.drawPopup('ShopPopup', 154, () => this.shop(game), this.actions.closeShop);
     }
     else if (game.phase === 'paused') {
-      this.battleWorld(game,time,joystick); this.hud(game); this.battleSkills(game,time); this.paused(game);
+      this.battleWorld(game,time,joystick); this.hud(game); this.battleSkills(game,time);
+      this.drawPopup('PausePopup', 225, () => this.paused(game), this.actions.resume);
     }
     else if (game.phase === 'dead' || game.phase === 'victory') this.result(game);
     else {
@@ -218,17 +305,22 @@ export class GameView {
       this.battleSkills(game, time);
     }
     this.storageStatus(storage);
-    if (this.growthOpen) this.growthModal(game);
-    if (this.colorOpen) this.colorModal(game);
-    if (this.chapterOpen) this.chapterModal(game);
-    if (this.buildOpen) this.buildModal(game);
-    if (this.help) this.helpModal();
-    if (this.confirmAbandon) this.abandonModal();
-    if (this.settingsOpen) this.settingsModal(audioStatus);
-    if (this.confirmRebirth) this.rebirthModal(game);
-    if (this.confirmReset) this.resetModal(game);
-    if (this.confirmRecover) this.recoverModal();
-    if (this.tutorial) this.tutorialModal();
+    if (this.growthOpen) this.drawPopup('GrowthPopup', 225, () => this.growthModal(game), () => { this.growthOpen = false; });
+    if (this.colorOpen) this.drawPopup('ColorPopup', 225, () => this.colorModal(game), () => { this.colorOpen = false; }, 378);
+    if (this.chapterOpen) this.drawPopup('ChapterPopup', 225, () => this.chapterModal(game), () => { this.chapterOpen = false; }, 371);
+    if (this.buildOpen) this.drawPopup('BuildPopup', 225, () => this.buildModal(game), () => { this.buildOpen = false; });
+    if (this.help) this.drawPopup('HelpPopup', 225, () => this.helpModal(), () => { this.help = false; }, 371);
+    if (this.confirmAbandon) this.drawPopup('AbandonPopup', 225, () => this.abandonModal(), () => { this.confirmAbandon = false; }, 366);
+    if (this.settingsOpen) this.drawPopup('SettingsPopup', 183, () => this.settingsModal(audioStatus), () => { this.settingsOpen = false; });
+    if (this.confirmRebirth) this.drawPopup('RebirthPopup', 225, () => this.rebirthModal(game), () => { this.confirmRebirth = false; }, 364);
+    if (this.confirmReset) this.drawPopup('ResetTalentsPopup', 225, () => this.resetModal(game), () => { this.confirmReset = false; }, 364);
+    if (this.confirmRecover) this.drawPopup('RecoverPopup', 225, () => this.recoverModal(), () => { this.confirmRecover = false; }, 364);
+    if (this.tutorial) this.drawPopup('TutorialPopup', 225, () => this.tutorialModal(), () => this.finishTutorial());
+    for (const popup of this.popups.values()) {
+      if (!this.popupStack.includes(popup)) popup.anim.node.active = false;
+    }
+    this.updateGold(game);
+    this.updateDamageText(game);
 
     for (let i = this.used; i < this.labels.length; i++) this.labels[i].node.active = false;
     for (let i = this.iconUsed; i < this.icons.length; i++) this.icons[i].node.active = false;
@@ -300,13 +392,12 @@ export class GameView {
     this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':'连续波次 · 第 15 波为试炼节点',rightX,bottom,15,P.muted,width,false,'center');
   }
   private growthModal(game: Game): void {
-    this.overlay();
     this.panel(48,62,390,554,P.line);
     this.text('永 久 成 长',76,570,32,P.text,334,true,'center');
     this.text('局外觉醒 / 永久保留',76,528,18,P.gold,334,false,'center');
     this.icon('core',243,384,160);
     this.text('晶核、战技、抗性\n强化将于下次出战生效\n本局金币不能兑换永久点',76,237,19,P.muted,334,false,'center',100);
-    this.button(76,100,334,52,'返回大厅',()=>{this.growthOpen=false;},P.line);
+    this.button(76,100,334,52,'返回大厅',()=>this.dismiss(),P.line);
     this.panel(464, 62, 768, 554, P.gold);
     this.icon('point', 501, 583, 34);
     this.text('晶 核 觉 醒', 530, 583, 28, P.text, 330, true);
@@ -351,10 +442,10 @@ export class GameView {
     this.text(game.hasCheckpoint ? '征战中：当前构筑已锁定，结束试炼后可继续觉醒。' : '三色均衡，唤醒黑曜之力。永久成长于下次出战生效。', 486, 111, 18, P.muted, 722);
   }
   private colorModal(game:Game):void {
-    this.overlay();this.panel(134,112,1012,532,P.gold);
+    this.panel(134,112,1012,532,P.gold);
     this.text('初 始 主 色',164,602,30,P.text,790,true);
     this.text('未获得颜色属性时，使用所选初始色',164,558,18,P.muted,790);
-    this.button(1050,582,62,42,'关闭',()=>{this.colorOpen=false;},P.line);
+    this.button(1050,582,62,42,'关闭',()=>this.dismiss(),P.line);
     for(let i=0;i<3;i++){
       const c=COLORS[i],x=164+i*320,selected=game.profile.mainColor===c;
       this.card(x,226,308,280,HEX[c]);this.icon(c,x+154,432,88);
@@ -365,7 +456,7 @@ export class GameView {
     this.text(game.hasCheckpoint?'进行中的远征已锁定初始色。':'加点或装备提供颜色属性后，攻击只按实际三色属性配比。',164,170,18,P.muted,948,false,'center');
   }
   private chapterModal(game: Game): void {
-    this.overlay(); this.panel(214, 116, 852, 510, P.gold);
+    this.panel(214, 116, 852, 510, P.gold);
     this.text('选择章节', 252, 578, 30, P.text, 720, true);
     CHAPTER_IDS.forEach((id, i) => {
       const chapter = CHAPTERS[id], progress = game.profile.chapters[id], unlocked = chapterUnlocked(game.profile, id);
@@ -377,19 +468,19 @@ export class GameView {
       this.text(`纪录 ${progress.highestWave}/${chapter.waves} · 试炼 ${progress.trialClears} 次 · 远征 ${progress.clears} 次\n15 波首通 +${chapter.trialBonus} 点，转生另结波数\n70 波结算 70 点 / 首通额外 +${chapter.firstClearBonus}`, x + 18, 343, 16, P.gold, 340, false, 'left', 78);
       const selected = game.run.chapter === id;
       this.button(x + 18, 256, 340, 47, !unlocked ? '通过回廊第 15 波后解锁' : game.hasCheckpoint ? selected ? '当前章节 · 检查点已锁定' : '结束当前试炼后可切换' : selected ? '当前章节' : '选择此章节',
-        () => { this.actions.chapter(id); this.chapterOpen = false; }, tint, unlocked && !game.hasCheckpoint, selected);
+        () => this.closePopup(() => { this.chapterOpen = false; this.actions.chapter(id); }), tint, unlocked && !game.hasCheckpoint, selected);
     });
     this.text(game.hasCheckpoint ? '检查点包含本章金币与购买；结束当前试炼后才能换章。' : '永久成长跨章共享；金币与临时等级每轮重新开始。', 252, 211, 17, P.muted, 776, false, 'center');
-    this.button(448, 138, 384, 48, '返回大厅', () => { this.chapterOpen = false; }, P.line);
+    this.button(448, 138, 384, 48, '返回大厅', () => this.dismiss(), P.line);
   }
   private buildModal(game: Game): void {
-    this.overlay(); this.panel(100,58,1080,604,P.gold);
+    this.panel(100,58,1080,604,P.gold);
     const loadout=this.buildTab!=='talent';
     const category=this.buildTab==='equipment'?'远征装备':this.buildTab==='charm'?'战术符咒':'远征天赋';
     this.text(category,132,618,30,P.text,620,true);
     if(loadout){
       this.chip(804,618,208,36,`历史最高波次 · ${game.profile.highestWave}`,P.cyan);
-      this.button(1026,618,122,40,'返回大厅',()=>{this.buildOpen=false;},P.line,true,false,20);
+      this.button(1026,618,122,40,'返回大厅',()=>this.dismiss(),P.line,true,false,20);
     }else this.text(game.hasCheckpoint?'远征进行中 · 构筑已锁定':'固定效果 · 无随机品质或词条',674,618,18,P.muted,470,false,'right');
     const tabY=548;
     this.button(132,tabY,332,44,'远征装备',()=>{this.buildTab='equipment';},this.buildTab==='equipment'?P.gold:P.line,true,this.buildTab==='equipment',18);
@@ -451,7 +542,7 @@ export class GameView {
       this.boxes.push({x,y,w:332,h:86,enabled:available,action:()=>this.actions.talent(id)});
     }));
     this.button(132,83,500,44,`重置已学天赋 / ${TALENT_RESET_COST} 永久点`,()=>{this.confirmReset=true;},P.gold,!locked&&game.profile.build.talents.length>0&&game.profile.points>=TALENT_RESET_COST);
-    this.button(916,83,232,44,'返回大厅',()=>{this.buildOpen=false;},P.line);
+    this.button(916,83,232,44,'返回大厅',()=>this.dismiss(),P.line);
   }
   private loadoutPanel(x:number,y:number,w:number,h:number,tint:string,title:string):void {
     this.softGlow(x+w/2,y+h/2,w*.46,tint,9);
@@ -566,7 +657,7 @@ export class GameView {
     this.combatMenuButton(layout.shop,shopIcon,'商店',this.actions.openShop);
     this.combatMenuButton(layout.pause,'combat-pause','暂停',this.actions.pause);
     const currencyY = 527 + sy;
-    this.currencyBadge('coin',34+sx,currencyY,150,`${game.run.money} 金币`);
+    this.goldBadge(34+sx,currencyY,150,true);
     this.icon('point-small',204+sx,currencyY,25);
     this.text(`${game.profile.points} 永久点`,222+sx,currencyY,16,P.muted,165);
     const wave=waveConfig(game.run.wave,game.run.chapter);
@@ -677,6 +768,7 @@ export class GameView {
       for(let i=-1;i<=1;i++)this.line(mx+Math.cos(a)*flash*4,my+Math.sin(a)*flash*4,mx+Math.cos(a+i*.42)*(13+flash*14),my+Math.sin(a+i*.42)*(13+flash*14),rim,2+flash*2);
     }
     for (const number of (this.preferences.lowEffects ? [] : game.numbers)) {
+      if (number.pooled && this.damageText.damageLabelPrefab) continue;
       const tint = number.black ? '#D6DAE4' : this.toHex(displayColor(number.ratio));
       this.text(number.amount === 0 ? '免疫' : `${number.black ? 'K ' : ''}${Math.max(1,Math.round(number.amount))}`, number.x - 42, number.y, number.black ? 23 : 18, tint, 84, true, 'center');
     }
@@ -793,11 +885,10 @@ export class GameView {
     this.circle(x,y-1,1.2,'#23384A',true);this.line(x,y-1,x,y-3,'#23384A',1.2);
   }
   private shop(game: Game): void {
-    this.overlay(154);
     this.shopFrame();
     this.shopCrate(234,610);
     this.text('局内商店 · 随机补给',282,612,35,'#AEFCF7',465,true);
-    this.currencyBadge('coin',778,612,146,`${game.run.money} 金币`,19);
+    this.goldBadge(778,612,146);
     this.bevel(936,590,146,44,'#0B2534','#4CA5B4',11);
     this.text(`第 ${game.run.wave} / ${game.chapter.waves} 波`,944,612,20,'#B1ECFA',130,true,'center');
     this.line(217,568,1082,568,color(SHOP_CYAN,64),1);
@@ -818,7 +909,7 @@ export class GameView {
       if (game.run.money < price) this.text('金币不足',220,70,13,refreshTint,264,false,'center');
     }
 
-    this.shopButton(505,81,270,64,'primary',true,this.actions.closeShop);
+    this.shopButton(505,81,270,64,'primary',true,()=>this.dismiss());
     this.text('继续战斗',515,113,30,'#332312',250,true,'center');
     this.shopButton(796,85,264,56,'utility',game.canRebirth,() => { this.confirmRebirth = true; });
     if (!game.canRebirth) {
@@ -964,12 +1055,11 @@ export class GameView {
     this.line(x+11,y+3,x+13,y-3,tint,2);
   }
   private paused(game: Game): void {
-    this.overlay();
     this.panel(382, 169, 516, 382, P.cyan);
     this.text('已暂停', 420, 498, 36, P.text, 440, true, 'center');
     this.text(`第 ${game.run.wave}/${game.chapter.waves} 波 · 可从最近的检查点恢复`, 422, 438, 18, P.muted, 436, false, 'center');
-    this.button(422, 345, 436, 60, '继续战斗', this.actions.resume, P.gold, true, true);
-    this.button(422, 290, 210, 45, '返回大厅', this.actions.home, P.line);
+    this.button(422, 345, 436, 60, '继续战斗', () => this.dismiss(), P.gold, true, true);
+    this.button(422, 290, 210, 45, '返回大厅', () => this.closePopup(this.actions.home), P.line);
     this.button(648, 290, 210, 45, game.canRebirth ? `转生 +${game.run.completed} 点` : '完成 5 波可转生', () => { this.confirmRebirth = true; }, P.gold, game.canRebirth);
     this.button(422, 235, 210, 45, '玩法说明', () => { this.help = true; }, P.line);
     this.button(648, 235, 210, 45, '放弃试炼', () => { this.confirmAbandon = true; }, P.line);
@@ -988,7 +1078,6 @@ export class GameView {
     this.button(650, 97, 266, 70, '再试一次', this.actions.start, P.line);
   }
   private settingsModal(audioStatus: string): void {
-    this.overlay(183);
     this.bevel(140,52,1000,620,color('#378F9B',32),undefined,27);
     this.bevel(146,58,988,608,color('#102236',244),'#396E85',23);
     this.bevel(152,64,976,596,color('#112538',55),'#3F6176',19);
@@ -1009,7 +1098,7 @@ export class GameView {
     if (this.frames.has('system-settings')) this.icon('system-settings',216,611,50);
     else this.text('⚙',194,611,38,SETTINGS_CYAN,44,true,'center');
     this.text('系统设置 · 声音与显示',252,611,32,SETTINGS_CYAN,730,true);
-    this.settingsAction(1042,587,48,48,'',()=>{this.settingsOpen=false;});
+    this.settingsAction(1042,587,48,48,'',()=>this.dismiss());
     this.line(1059,604,1073,618,SETTINGS_CYAN,2.2);
     this.line(1059,618,1073,604,SETTINGS_CYAN,2.2);
 
@@ -1040,8 +1129,8 @@ export class GameView {
 
     this.bevel(186,169,908,34,'#0B1928','#233F53',7);
     this.text(`音频诊断：${audioStatus || '等待音频状态'}`,202,186,15,'#87A9B9',876,false,'left',30);
-    this.settingsAction(186,86,440,62,'重看新手引导',()=>{this.settingsOpen=false;this.tutorialPage=0;this.tutorial=true;});
-    this.settingsAction(646,86,448,62,'确认并返回',()=>{this.settingsOpen=false;},true,25);
+    this.settingsAction(186,86,440,62,'重看新手引导',()=>this.closePopup(()=>{this.settingsOpen=false;this.tutorialPage=0;this.tutorial=true;}));
+    this.settingsAction(646,86,448,62,'确认并返回',()=>this.dismiss(),true,25);
   }
   private settingsAction(x:number,y:number,w:number,h:number,title:string,action:()=>void,primary=false,size=23):void {
     const edge=primary?SETTINGS_GOLD:'#5CBFC8';
@@ -1102,11 +1191,11 @@ export class GameView {
       ['危险与战技','金色方向线表示危险：及时横向离开。\n右上角商店可随时暂停战斗，从随机货架选购，或用金币刷新。\n当局抽到炸弹或波，才能使用右侧技能按钮。'],
       ['成长与检查点','完成击杀配额自动前进，并回复最多 15% 生命。\n第 15 波仅为试炼节点；两章均以 70 波结束远征。\n过 5 波可在暂停页转生；死亡不结算本局点数。'],
     ]; const page=pages[this.tutorialPage];
-    this.overlay();this.panel(260,170,760,380,P.gold);
+    this.panel(260,170,760,380,P.gold);
     this.text(`新手引导 ${this.tutorialPage+1} / 3 · ${page[0]}`,300,495,30,P.gold,680,true);
     this.text(page[1],300,379,23,P.text,680,false,'left',145);
-    this.button(300,202,245,52,'跳过',()=>this.finishTutorial(),P.line);
-    this.button(565,202,415,52,this.tutorialPage===2?'开始体验':'下一步',()=>{if(this.tutorialPage===2)this.finishTutorial();else this.tutorialPage++;},P.gold,true,true);
+    this.button(300,202,245,52,'跳过',()=>this.dismiss(),P.line);
+    this.button(565,202,415,52,this.tutorialPage===2?'开始体验':'下一步',()=>{if(this.tutorialPage===2)this.dismiss();else this.tutorialPage++;},P.gold,true,true);
   }
   private storageStatus(storage: StorageState): void {
     if (!storage.text) return;
@@ -1118,7 +1207,7 @@ export class GameView {
     else if (storage.failed && storage.writable) this.button(1120, 1, 144, 28, '重试保存', this.actions.retrySave, P.gold);
   }
   private helpModal(): void {
-    this.overlay(); this.panel(236, 116, 808, 510, P.gold);
+    this.panel(236, 116, 808, 510, P.gold);
     this.text('用颜色理解战场', 270, 577, 32, P.text, 730, true);
     const rows = [
       ['R / 红', '弹色对应属性配比，按色结算抗性；标记免疫的精英完全挡住该色。', HEX.r],
@@ -1131,44 +1220,89 @@ export class GameView {
       this.text(row[1], 391, 505 - i * 56, 18, P.text, 615);
     });
     this.text('左摇杆移动 · 右下普攻点按 / 长按 / 拖动瞄准\n松手恢复自动索敌；普攻射程 360，蓝色只降低攻速\n桌面：WASD / 方向键移动，空格普攻，1 / 2 技能，Esc 暂停\n连续七十波 · 第 5 波后可在暂停页转生 · 死亡不结本局点数', 270, 259, 17, P.muted, 730, false, 'left', 110);
-    this.button(774, 137, 234, 53, '明白了', () => { this.help = false; }, P.cyan, true, true);
+    this.button(774, 137, 234, 53, '明白了', () => this.dismiss(), P.cyan, true, true);
   }
   private abandonModal(): void {
-    this.overlay(); this.panel(362, 231, 556, 270, HEX.r);
+    this.panel(362, 231, 556, 270, HEX.r);
     this.text('放弃这次试炼？', 396, 449, 31, P.text, 488, true, 'center');
     this.text('本局钱和临时成长会清空，不获得属性点。\n已有永久属性点不会损失。', 396, 376, 20, P.muted, 488, false, 'center', 70);
-    this.button(396, 257, 235, 60, '继续试炼', () => { this.confirmAbandon = false; }, P.cyan);
-    this.button(649, 257, 235, 60, '确认放弃', () => { this.confirmAbandon = false; this.actions.abandon(); }, HEX.r);
+    this.button(396, 257, 235, 60, '继续试炼', () => this.dismiss(), P.cyan);
+    this.button(649, 257, 235, 60, '确认放弃', () => this.closePopup(() => { this.confirmAbandon = false; this.actions.abandon(); }), HEX.r);
   }
   private rebirthModal(game:Game):void {
-    this.overlay();this.panel(342,204,596,320,P.gold);
+    this.panel(342,204,596,320,P.gold);
     this.text('结 算 转 生',378,474,30,P.gold,524,true,'center');
     this.text(`已完成 ${game.run.completed} 波 → +${game.run.completed} 永久点`,378,411,24,P.text,524,true,'center');
     this.text('本局金币、临时成长与技能将清空。\n已领取的试炼首通和里程碑奖励不会重复发放。',378,354,18,P.muted,524,false,'center',66);
-    this.button(378,230,248,56,'继续远征',()=>{this.confirmRebirth=false;},P.line);
-    this.button(644,230,258,56,'确认转生',()=>{this.confirmRebirth=false;this.actions.rebirth();},P.gold,game.canRebirth,true);
+    this.button(378,230,248,56,'继续远征',()=>this.dismiss(),P.line);
+    this.button(644,230,258,56,'确认转生',()=>this.closePopup(()=>{this.confirmRebirth=false;this.actions.rebirth();}),P.gold,game.canRebirth,true);
   }
   private resetModal(game:Game):void {
-    this.overlay();this.panel(342,204,596,320,P.gold);
+    this.panel(342,204,596,320,P.gold);
     this.text('重置天赋？',378,474,30,P.text,524,true,'center');
     this.text(`花费 ${TALENT_RESET_COST} 永久点，退还全部已学天赋点。\n装备、符咒与永久属性不受影响。`,378,386,21,P.muted,524,false,'center',80);
-    this.button(378,230,248,56,'保留天赋',()=>{this.confirmReset=false;},P.line);
-    this.button(644,230,258,56,'确认重置',()=>{this.confirmReset=false;this.actions.resetTalents();},P.gold,!game.hasCheckpoint&&game.profile.points>=TALENT_RESET_COST,true);
+    this.button(378,230,248,56,'保留天赋',()=>this.dismiss(),P.line);
+    this.button(644,230,258,56,'确认重置',()=>this.closePopup(()=>{this.confirmReset=false;this.actions.resetTalents();}),P.gold,!game.hasCheckpoint&&game.profile.points>=TALENT_RESET_COST,true);
   }
   private recoverModal():void {
-    this.overlay();this.panel(342,204,596,320,P.gold);
+    this.panel(342,204,596,320,P.gold);
     this.text('恢复上一份备份？',378,474,30,P.text,524,true,'center');
     this.text('仅在备份有效时替换当前本地记录。\n确认前请保留当前异常存档，不会清空进度。',378,386,21,P.muted,524,false,'center',80);
-    this.button(378,230,248,56,'取消',()=>{this.confirmRecover=false;},P.line);
-    this.button(644,230,258,56,'确认恢复',()=>{this.confirmRecover=false;this.actions.recover();},P.gold,true,true);
+    this.button(378,230,248,56,'取消',()=>this.dismiss(),P.line);
+    this.button(644,230,258,56,'确认恢复',()=>this.closePopup(()=>{this.confirmRecover=false;this.actions.recover();}),P.gold,true,true);
   }
-  private overlay(alpha=225): void {
-    // Graphics share one layer, so hide/reuse all earlier labels when a modal covers it.
-    this.used = 0; this.iconUsed = 0;
-    this.killProgress.node.active=false;this.skillHint=null;
-    const v=this.combatControls.viewport;
-    this.rect(Math.min(-this.sideSpace-30,v.left),Math.min(0,v.bottom),Math.max(1340+this.sideSpace*2,v.right-v.left+60),Math.max(720,v.top)-Math.min(0,v.bottom),color('#04050A',alpha));
+  private drawPopup(name: string, alpha: number, draw: () => void, dismiss: () => void, centerY = 360): void {
+    let popup = this.popups.get(name);
+    if (!popup) {
+      const makeNode = (name: string, parent: Node): Node => {
+        const node = new Node(name);
+        node.layer = Layers.Enum.UI_2D;
+        node.parent = parent;
+        return node;
+      };
+      const node = makeNode(name, this.root);
+      node.active = false;
+      const maskNode = makeNode('Mask_Bg', node);
+      maskNode.addComponent(UITransform);
+      this.bindPopupInput(maskNode);
+      maskNode.addComponent(BlockInputEvents);
+      const mask = maskNode.addComponent(Graphics);
+      const content = makeNode('Panel_Content', node);
+      content.addComponent(UITransform).setContentSize(1280, 720);
+      content.setPosition(640, centerY, 0);
+      const layout = makeNode('PopupLayout', content);
+      layout.setPosition(-640, -centerY, 0);
+      const graphics = makeNode('Panels', layout).addComponent(Graphics);
+      const anim = node.addComponent(PopupAnim);
+      anim.maskNode = maskNode;
+      anim.contentNode = content;
+      popup = { anim, mask, graphics, art: makeNode('UIArtwork', layout), words: makeNode('UIWords', layout), dismiss };
+      this.popups.set(name, popup);
+    }
+    popup.dismiss = dismiss;
+    this.popupStack.push(popup);
+    popup.anim.node.setSiblingIndex(this.root.children.length - 1);
+    const { left, right, top, bottom } = this.combatControls.viewport;
+    const width = right - left, height = top - bottom;
+    const maskNode = popup.mask.node;
+    maskNode.setPosition((left + right) / 2, (top + bottom) / 2, 0);
+    maskNode.getComponent(UITransform)!.setContentSize(width, height);
+    popup.mask.clear();
+    popup.mask.fillColor = color('#04050A');
+    popup.mask.rect(-width / 2, -height / 2, width, height);
+    popup.mask.fill();
+    popup.anim.maskOpacity = alpha;
+    popup.anim.reducedMotion = this.preferences.lowEffects;
+    popup.anim.node.active = true;
     this.boxes = [];
+    this.killProgress.node.active = false;
+    this.skillHint = null;
+    this.drawingPopup = popup;
+    this.graphics = popup.graphics;
+    this.graphics.clear();
+    draw();
+    this.graphics = this.baseGraphics;
+    this.drawingPopup = null;
   }
   private tabs(x: number, y: number, width: number, selected: string, choose: (tab: 'attribute' | 'skill' | 'resistance') => void): void {
     const tabs = [['attribute', '晶核'], ['skill', '战技'], ['resistance', '抗性']] as const;
@@ -1267,23 +1401,38 @@ export class GameView {
     this.boxes.push({ x, y, w, h, action, enabled });
   }
   destroy(): void {
-    this.destroyed = true; this.pedestalMotion?.stop(); this.killProgressFrame.destroy();
+    for (const popup of this.popups.values()) {
+      popup.anim.node.active = false;
+      popup.anim.node.destroy();
+    }
+    this.damageText.clear(); this.damageText.node.destroy();
+    this.destroyed = true; this.pedestalMotion?.stop(); this.goldFly.clear(); this.goldFly.node.destroy(); this.killProgressFrame.destroy();
     for (const frame of this.frames.values()) frame.destroy();
   }
   private icon(name:string,x:number,y:number,size:number,alpha=255):void {
     const frame=this.frames.get(name); if(!frame)return;
+    const parent = this.drawingPopup?.art ?? this.iconLayer;
     let sprite=this.icons[this.iconUsed++];
-    if(!sprite){const n=new Node('Icon');n.layer=Layers.Enum.UI_2D;this.iconLayer.addChild(n);sprite=n.addComponent(Sprite);sprite.sizeMode=Sprite.SizeMode.CUSTOM;this.icons.push(sprite);}
+    if(!sprite){const n=new Node('Icon');n.layer=Layers.Enum.UI_2D;parent.addChild(n);sprite=n.addComponent(Sprite);sprite.sizeMode=Sprite.SizeMode.CUSTOM;this.icons.push(sprite);}
+    if (sprite.node.parent !== parent) sprite.node.parent = parent;
     sprite.node.active=true;sprite.spriteFrame=frame;sprite.color=new Color(255,255,255,alpha);sprite.node.setPosition(x,y,0);sprite.node.getComponent(UITransform)!.setContentSize(size,size);
+  }
+  private createLabel(name: string): Label {
+    const node = new Node(name); node.layer = Layers.Enum.UI_2D; this.textLayer.addChild(node);
+    node.addComponent(UITransform);
+    const label = node.addComponent(Label); label.fontFamily = 'Arial'; label.useSystemFont = true;
+    label.cacheMode = Label.CacheMode.NONE; label.overflow = Label.Overflow.SHRINK; label.enableWrapText = false;
+    return label;
   }
   private text(value: string, x: number, y: number, size: number, tint: string, width: number, bold = false, align: 'left' | 'center' | 'right' = 'left', height = 38): void {
     let label = this.labels[this.used];
     if (!label) {
-      const node = new Node('Text'); node.layer = Layers.Enum.UI_2D; this.textLayer.addChild(node);
-      node.addComponent(UITransform); label = node.addComponent(Label); label.fontFamily = 'Arial'; label.useSystemFont = true;
-      label.cacheMode = Label.CacheMode.NONE; label.overflow = Label.Overflow.SHRINK; label.enableWrapText = false; this.labels.push(label);
+      label = this.createLabel('Text');
+      this.labels.push(label);
     }
     this.used++;
+    const parent = this.drawingPopup?.words ?? this.textLayer;
+    if (label.node.parent !== parent) label.node.parent = parent;
     label.node.active = true;
     label.node.setPosition(x + width / 2, y, 0);
     label.node.getComponent(UITransform)!.setContentSize(width, value.includes('\n') ? Math.max(height, value.split('\n').length * (size + 8) + 4) : Math.max(height, size + 10));
@@ -1371,18 +1520,82 @@ export class GameView {
     this.polygon(x+w/2,y+h-5,6,4,tint,0);
     for(const dx of [0,w])for(const dy of [0,h])this.polygon(x+dx+(dx? -12:12),y+dy+(dy?-12:12),3,4,P.gold,0);
   }
+  private updateDamageText(game: Game): void {
+    const hits = game.drainEnemyDamageEvents();
+    if (game.phase !== 'battle' || this.blocking || this.preferences.lowEffects) {
+      this.damageText.clear();
+      return;
+    }
+    if (!hits.length || !this.damageText.damageLabelPrefab) return;
+    const transform = this.root.getComponent(UITransform)!;
+    for (const hit of hits) {
+      const point = new Vec3(hit.x + VIEW_CENTER.x - game.player.x, hit.y + VIEW_CENTER.y - game.player.y, 0);
+      DamageTextManager.instance?.showDamage(transform.convertToWorldSpaceAR(point), hit.amount,
+        damageElement(hit.ratio, hit.black), hit.isCrit);
+    }
+  }
+  private updateGold(game: Game): void {
+    const inRun = game.phase === 'battle' || game.phase === 'shop' || game.phase === 'paused';
+    const visible = inRun && !this.blocking;
+    const drops = game.drainGoldDrops();
+    this.goldLabel.node.active = visible;
+    this.goldIcon.node.active = visible && game.phase !== 'shop' && !!this.goldIcon.spriteFrame;
+    if (!inRun || this.goldRun !== game.run) {
+      this.goldFly.clear();
+      this.goldRun = inRun ? game.run : null;
+      if (inRun) this.goldRoller.setImmediate(game.run.money);
+      return;
+    }
+
+    if (game.phase !== 'battle' || !visible || this.preferences.lowEffects || !this.goldFly.goldCoinPrefab || !this.goldIcon.node.active) {
+      // Settle interrupted flights before presenting a new balance in the shop or pause menu.
+      const wasFlying = this.goldFly.isFlying;
+      this.goldFly.clear();
+      if (wasFlying && game.phase !== 'battle') this.goldRoller.setImmediate(game.run.money);
+      this.goldRoller.rollTo(game.run.money);
+      return;
+    }
+
+    if (drops.length) {
+      const transform = this.root.getComponent(UITransform)!;
+      const onFirstArrive = () => this.goldRoller.rollTo(game.run.money);
+      for (const drop of drops) {
+        const center = new Vec3(drop.x + VIEW_CENTER.x - game.player.x, drop.y + VIEW_CENTER.y - game.player.y, 0);
+        const enemyWorldPos = transform.convertToWorldSpaceAR(center);
+        const count = drop.elite ? math.randomRangeInt(6, 9) : math.randomRangeInt(2, 4);
+        GoldFlyManager.instance?.playGoldFly(enemyWorldPos, count, onFirstArrive);
+      }
+    }
+    if (!this.goldFly.isFlying) this.goldRoller.rollTo(game.run.money);
+  }
+  private goldBadge(x: number, y: number, width: number, battleHud = false): void {
+    const height = this.currencyBadgeFace('coin',x,y,width,battleHud);
+    if (battleHud) {
+      this.goldIcon.spriteFrame = this.frames.get('coin-small') ?? this.frames.get('coin') ?? null;
+      this.goldIcon.node.setPosition(x+width*.196,y,0);
+      this.goldIcon.node.getComponent(UITransform)!.setContentSize(height*.79,height*.79);
+    }
+    this.goldLabel.node.parent = this.drawingPopup?.words ?? this.textLayer;
+    this.goldLabel.node.setPosition(x+width*.65,y,0);
+    this.goldLabel.node.getComponent(UITransform)!.setContentSize(width*.56, height*.72);
+  }
   private currencyBadge(kind: Currency, x: number, y: number, width: number, title: string, fontSize = 19): void {
+    const height = this.currencyBadgeFace(kind,x,y,width);
+    this.text(title,x+width*.37,y,fontSize,'#BAF7F4',width*.56,true,'center',height*.72);
+  }
+  private currencyBadgeFace(kind: Currency, x: number, y: number, width: number, separateIcon = false): number {
     const height = width * 200 / 504;
-    const name = `${kind}-badge`;
+    const name = separateIcon ? 'coin-badge-hud' : `${kind}-badge`;
     const tint = kind === 'coin' ? '#FFE19A' : '#BAF7F4';
     if (this.frames.has(name)) this.picture(name,x+width/2,y,width,height);
     else {
       this.bevel(x+3,y-height*.43,width-6,height*.86,'#0D1925',tint,8);
-      const small = `${kind}-small`;
-      this.icon(this.frames.has(small) ? small : kind,x+width*.22,y,height*.8);
+      if (!separateIcon) {
+        const small = `${kind}-small`;
+        this.icon(this.frames.has(small) ? small : kind,x+width*.22,y,height*.8);
+      }
     }
-    // The icon is printed on the left side of the badge. Keep dynamic text in the empty right side.
-    this.text(title,x+width*.37,y,fontSize,tint,width*.56,true,'center',height*.72);
+    return height;
   }
   private chip(x:number,y:number,w:number,h:number,title:string,tint:string):void {
     this.bevel(x,y,w,h,'#081320',P.line,10);this.polygon(x+18,y+h/2,5,4,tint,0);

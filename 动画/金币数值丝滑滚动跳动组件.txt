@@ -148,10 +148,3 @@ export class BattleHUD extends Component {
         this.goldRoller?.rollTo(this._currentGold);
     }
 }
-
-
-3. 发给 OhMyGame Agent 的一键接入指令（直接复制）
-请帮我接入金币数字丝滑滚动组件 `NumberRoller.ts`：
-1. 创建脚本 `assets/scripts/ui/NumberRoller.ts`（使用我提供的代码）。
-2. 在战斗界面左上角金币胶囊框的【金币数字 Label 节点】上挂载 `NumberRoller` 组件（同时也可挂载在首页右上角【永久点数字 Label 节点】上）。
-3. 在战局金币刷新逻辑中：开局初始化调用 `goldRoller.setImmediate(gold)`；每次吃金币（`GoldFlyManager` 的第一枚金币命中回调）或局内商店扣费时，调用 `goldRoller.rollTo(latestTotalGold)` 实现数字丝滑跳动与亮金高亮。

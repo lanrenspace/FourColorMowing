@@ -1,0 +1,368 @@
+这是一套专为 Cocos Creator 3.x (TypeScript) 编写的通用多层染色 Boss 状态机脚本（BossController.ts）。
+该脚本完整落地了你设定的所有核心机制，并直接对接你刚才切出的多层纯白可染色外甲：
+1. 多层独立染色与差速旋转： 支持配置 1~3 层同心几何外甲（outerLayer、midLayer、innerCore），进场时自动染成指定的红/绿/蓝/黑化属性色，并在战斗中正反向差速自转（极具机械几何压迫感）。
+2. 全图不限距攻击 + 防贴脸保护： 无论 Boss 在竞技场哪个角落都能发起攻击；当距离玩家过近（< minSafeDist）时，自动跳过扇射强制改为“锁定冲锋”拉开身位，防止贴脸秒杀玩家。
+3. 标准双相交替循环： 严格执行 【短暂巡航 → 扇形预警（Graphics 动态绘制渐变扇区）→ 扇形弹幕齐射 → 矩形冲锋预警锁定 → 高速直线突进】 的状态机闭环，并内置 50% 血量二阶段狂暴加速。
+1. Boss 通用状态机脚本 (BossController.ts)
+import {
+    _decorator,
+    Component,
+    Node,
+    Sprite,
+    Color,
+    Vec3,
+    Graphics,
+    UITransform,
+    math
+} from 'cc';
+
+const { ccclass, property } = _decorator;
+
+/** Boss 属性色值定义 */
+export enum BossColorType {
+    RED = 'RED',
+    GREEN = 'GREEN',
+    BLUE = 'BLUE',
+    BLACKOUT = 'BLACKOUT',
+}
+
+const BOSS_PALETTE: Record<BossColorType, Color> = {
+    [BossColorType.RED]: new Color(255, 59, 92, 255),      // #FF3B5C
+    [BossColorType.GREEN]: new Color(46, 230, 138, 255),   // #2EE68A
+    [BossColorType.BLUE]: new Color(59, 130, 246, 255),    // #3B82F6
+    [BossColorType.BLACKOUT]: new Color(139, 92, 246, 255) // #8B5CF6
+};
+
+/** Boss 行为状态枚举 */
+enum BossState {
+    IDLE_MOVE,      // 巡航接近/调整身位
+    FAN_WARN,       // 扇形弹幕预警阶段
+    FAN_FIRE,       // 扇形弹幕发射阶段
+    DASH_WARN,      // 直线冲锋预警锁定阶段
+    DASH_EXEC,      // 高速直线冲锋执行阶段
+    COOLDOWN,       // 招式后摇硬直
+}
+
+/** 外部传入的 Boss 配置参数结构 */
+export interface IBossConfig {
+    bossName: string;
+    maxHp: number;
+    moveSpeed: number;
+    colors: BossColorType[];    // 1~3个颜色，依次染给外层、中层、内核心
+    fanBulletCount: number;     // 单波扇射子弹数（如 3, 5, 7, 9）
+    fanSpreadAngle: number;     // 扇形总夹角（度，如 45, 75, 110）
+    fanWarnTime: number;        // 扇射预警时长（秒）
+    dashSpeed: number;          // 冲锋突进速度（像素/秒）
+    dashWarnTime: number;       // 冲锋预警时长（秒）
+    dashMaxDist: number;        // 单次最大冲锋距离
+    comboDashCount: number;     // 连续冲锋次数（如第30波为 2 次）
+}
+
+@ccclass('BossController')
+export class BossController extends Component {
+    @property({ type: Sprite, tooltip: '外层装甲环 Sprite（纯白底图）' })
+    public outerLayer: Sprite = null!;
+
+    @property({ type: Sprite, tooltip: '中层护盾环 Sprite（单层Boss可留空）' })
+    public midLayer: Sprite = null!;
+
+    @property({ type: Sprite, tooltip: '内层核心 Sprite' })
+    public innerCore: Sprite = null!;
+
+    @property({ type: Graphics, tooltip: '地面预警绘制组件（用于绘制扇形与矩形冲锋预警）' })
+    public warnGraphics: Graphics = null!;
+
+    @property({ tooltip: '防贴脸最小安全距离（小于此距离优先冲锋拉开身位）' })
+    public minSafeDist: number = 190;
+
+    @property({ tooltip: '竞技场活动边界半径（防止冲锋冲出墙外）' })
+    public arenaLimitX: number = 560;
+    @property
+    public arenaLimitY: number = 290;
+
+    private _playerNode: Node = null!;
+    private _cfg: IBossConfig = null!;
+    private _state: BossState = BossState.IDLE_MOVE;
+    private _stateTimer: number = 0;
+
+    private _currentHp: number = 1000;
+    private _isEnraged: boolean = false; // 是否进入 50% 血量狂暴二阶段
+
+    // 攻击锁定参数
+    private _lockedAngleRad: number = 0;
+    private _dashDir: Vec3 = new Vec3();
+    private _dashTraveled: number = 0;
+    private _remainingDashes: number = 1;
+    private _nextIsDash: boolean = false; // 交替标志：false=扇射，true=冲锋
+
+    /**
+     * 初始化 Boss（刷出 Boss 时由 WaveManager 调用）
+     */
+    public initBoss(playerNode: Node, config: IBossConfig): void {
+        this._playerNode = playerNode;
+        this._cfg = config;
+        this._currentHp = config.maxHp;
+        this._isEnraged = false;
+        this._nextIsDash = false;
+
+        this.applyLayerColors(config.colors);
+        this.enterState(BossState.IDLE_MOVE, 1.0);
+    }
+
+    /** 自动为 1~3 层纯白几何外甲动态染色 */
+    private applyLayerColors(colors: BossColorType[]): void {
+        if (!colors || colors.length === 0) return;
+        const c0 = BOSS_PALETTE[colors[0]];
+        const c1 = BOSS_PALETTE[colors[1] || colors[0]];
+        const c2 = BOSS_PALETTE[colors[2] || colors[colors.length - 1]];
+
+        if (this.outerLayer) this.outerLayer.color = c0;
+        if (this.midLayer) this.midLayer.color = c1;
+        if (this.innerCore) this.innerCore.color = c2;
+    }
+
+    update(dt: number) {
+        if (!this._cfg || !this._playerNode || !this._playerNode.isValid) return;
+
+        // 1. 多层几何装甲持续差速旋转（二阶段狂暴时转速加快 1.6 倍）
+        const rotMult = this._isEnraged ? 1.6 : 1.0;
+        if (this.outerLayer) this.outerLayer.node.angle += 28 * rotMult * dt;
+        if (this.midLayer) this.midLayer.node.angle -= 45 * rotMult * dt;
+        if (this.innerCore) this.innerCore.node.angle += 60 * rotMult * dt;
+
+        // 2. 状态机驱动
+        this._stateTimer -= dt;
+        switch (this._state) {
+            case BossState.IDLE_MOVE:
+                this.updateIdleMove(dt);
+                break;
+            case BossState.FAN_WARN:
+                this.updateFanWarn();
+                break;
+            case BossState.DASH_WARN:
+                this.updateDashWarn();
+                break;
+            case BossState.DASH_EXEC:
+                this.updateDashExec(dt);
+                break;
+            case BossState.COOLDOWN:
+                if (this._stateTimer <= 0) {
+                    this.enterState(BossState.IDLE_MOVE, this._isEnraged ? 0.5 : 0.9);
+                }
+                break;
+        }
+    }
+
+    private enterState(newState: BossState, duration: number = 0): void {
+        this._state = newState;
+        this._stateTimer = duration;
+        if (this.warnGraphics) {
+            this.warnGraphics.clear();
+        }
+    }
+
+    /** 阶段0：巡航移动并决定下一招（全图不限距攻击 + 交替逻辑） */
+    private updateIdleMove(dt: number): void {
+        const myPos = this.node.position;
+        const targetPos = this._playerNode.position;
+        const dx = targetPos.x - myPos.x;
+        const dy = targetPos.y - myPos.y;
+        const dist = Math.hypot(dx, dy);
+
+        // 缓慢向玩家推进
+        if (dist > this.minSafeDist) {
+            const speed = this._cfg.moveSpeed * (this._isEnraged ? 1.25 : 1.0);
+            this.node.setPosition(
+                myPos.x + (dx / dist) * speed * dt,
+                myPos.y + (dy / dist) * speed * dt,
+                0
+            );
+        }
+
+        // 巡航时间结束，进入进攻阶段（不受距离限制，全屏可触发）
+        if (this._stateTimer <= 0) {
+            // 防贴脸保护：若离玩家太近，强制优先发动冲锋拉开距离
+            const forceDash = dist < this.minSafeDist;
+            if (forceDash || this._nextIsDash) {
+                this._remainingDashes = this._cfg.comboDashCount || 1;
+                this.startDashWarn();
+            } else {
+                this.startFanWarn();
+            }
+            // 翻转交替标志，确保扇射与冲锋严格轮流触发
+            this._nextIsDash = !this._nextIsDash;
+        }
+    }
+
+    // ================= 技能 A：全图预警扇射 =================
+
+    private startFanWarn(): void {
+        const warnTime = this._cfg.fanWarnTime * (this._isEnraged ? 0.78 : 1.0);
+        this.enterState(BossState.FAN_WARN, warnTime);
+        this.lockAngleToPlayer();
+    }
+
+    private updateFanWarn(): void {
+        // 前 75% 预警时间持续追踪玩家方向，最后 25% 时间定格方向给玩家躲避窗口
+        const totalWarn = this._cfg.fanWarnTime * (this._isEnraged ? 0.78 : 1.0);
+        if (this._stateTimer > totalWarn * 0.25) {
+            this.lockAngleToPlayer();
+        }
+
+        const progress = 1 - Math.max(0, this._stateTimer / totalWarn);
+        this.drawFanWarning(progress);
+
+        if (this._stateTimer <= 0) {
+            this.fireFanBullets();
+            this.enterState(BossState.COOLDOWN, 0.65);
+        }
+    }
+
+    /** 使用 Graphics 动态绘制扇形预警区 */
+    private drawFanWarning(progress: number): void {
+        if (!this.warnGraphics) return;
+        const g = this.warnGraphics;
+        g.clear();
+
+        const radius = 520;
+        const halfRad = math.toRadian(this._cfg.fanSpreadAngle * 0.5);
+        const startRad = this._lockedAngleRad - halfRad;
+        const endRad = this._lockedAngleRad + halfRad;
+
+        const mainColor = BOSS_PALETTE[this._cfg.colors[0]];
+        // 填充透明度随蓄力进度渐浓
+        const fillAlpha = Math.round(math.lerp(25, 85, progress));
+        g.fillColor = new Color(mainColor.r, mainColor.g, mainColor.b, fillAlpha);
+        g.strokeColor = new Color(mainColor.r, mainColor.g, mainColor.b, 210);
+        g.lineWidth = 2.5;
+
+        g.moveTo(0, 0);
+        g.arc(0, 0, radius, startRad, endRad, false);
+        g.close();
+        g.fill();
+        g.stroke();
+    }
+
+    /** 发射扇形弹幕（对接你的子弹对象池） */
+    private fireFanBullets(): void {
+        const count = this._cfg.fanBulletCount + (this._isEnraged ? 2 : 0);
+        const spreadRad = math.toRadian(this._cfg.fanSpreadAngle);
+        const startRad = this._lockedAngleRad - spreadRad * 0.5;
+        const stepRad = count > 1 ? spreadRad / (count - 1) : 0;
+
+        for (let i = 0; i < count; i++) {
+            const angleRad = count > 1 ? startRad + stepRad * i : this._lockedAngleRad;
+            // 混合色 Boss 按子弹序号轮流切换多色属性
+            const colorType = this._cfg.colors[i % this._cfg.colors.length];
+
+            // TODO: 替换为你的 BulletManager.instance.spawnEnemyBullet(...)
+            // BulletManager.instance?.spawnEnemyBullet(this.node.worldPosition, angleRad, colorType);
+        }
+    }
+
+    // ================= 技能 B：全图锁定直线冲锋 =================
+
+    private startDashWarn(): void {
+        const warnTime = this._cfg.dashWarnTime * (this._isEnraged ? 0.78 : 1.0);
+        this.enterState(BossState.DASH_WARN, warnTime);
+        this.lockAngleToPlayer();
+    }
+
+    private updateDashWarn(): void {
+        const totalWarn = this._cfg.dashWarnTime * (this._isEnraged ? 0.78 : 1.0);
+        // 前 70% 时间锁定追踪玩家，最后 30% 定格红色矩形通道
+        if (this._stateTimer > totalWarn * 0.30) {
+            this.lockAngleToPlayer();
+        }
+
+        const progress = 1 - Math.max(0, this._stateTimer / totalWarn);
+        this.drawDashWarning(progress);
+
+        if (this._stateTimer <= 0) {
+            this._dashDir.set(Math.cos(this._lockedAngleRad), Math.sin(this._lockedAngleRad), 0);
+            this._dashTraveled = 0;
+            this.enterState(BossState.DASH_EXEC, 2.0);
+        }
+    }
+
+    /** 绘制矩形冲锋预警通道 */
+    private drawDashWarning(progress: number): void {
+        if (!this.warnGraphics) return;
+        const g = this.warnGraphics;
+        g.clear();
+
+        const length = this._cfg.dashMaxDist;
+        const width = 64;
+        const mainColor = BOSS_PALETTE[this._cfg.colors[this._cfg.colors.length - 1]];
+
+        const cos = Math.cos(this._lockedAngleRad);
+        const sin = Math.sin(this._lockedAngleRad);
+        const perpX = -sin * (width * 0.5);
+        const perpY = cos * (width * 0.5);
+const endX = cos * length;
+const endY = sin * length;
+const fillAlpha = Math.round(math.lerp(30, 95, progress));
+g.fillColor = new Color(mainColor.r, mainColor.g, mainColor.b, fillAlpha);
+g.strokeColor = new Color(mainColor.r, mainColor.g, mainColor.b, 220);
+g.lineWidth = 2.5;
+g.moveTo(perpX, perpY);
+g.lineTo(endX + perpX, endY + perpY);
+g.lineTo(endX - perpX, endY - perpY);
+g.lineTo(-perpX, -perpY);
+g.close();
+g.fill();
+g.stroke();
+}
+/** 执行高速直线突进，并做竞技场边界阻挡检测 */
+private updateDashExec(dt: number): void {
+const speed = this._cfg.dashSpeed * (this._isEnraged ? 1.25 : 1.0);
+const step = speed * dt;
+const pos = this.node.position;
+let nextX = pos.x + this._dashDir.x * step;
+let nextY = pos.y + this._dashDir.y * step;
+let hitWall = false;
+// 边界碰撞检测：撞墙即提前结束本次冲锋
+if (Math.abs(nextX) >= this.arenaLimitX) {
+nextX = math.clamp(nextX, -this.arenaLimitX, this.arenaLimitX);
+hitWall = true;
+}
+if (Math.abs(nextY) >= this.arenaLimitY) {
+nextY = math.clamp(nextY, -this.arenaLimitY, this.arenaLimitY);
+hitWall = true;
+}
+this.node.setPosition(nextX, nextY, 0);
+this._dashTraveled += step;
+if (hitWall || this._dashTraveled >= this._cfg.dashMaxDist || this._stateTimer <= 0) {
+this._remainingDashes--;
+if (this._remainingDashes > 0) {
+// 连击冲锋（如第30波二连冲锋），短暂停顿后继续锁定冲锋
+this.startDashWarn();
+} else {
+this.enterState(BossState.COOLDOWN, 0.75);
+}
+}
+}
+private lockAngleToPlayer(): void {
+const myPos = this.node.position;
+const targetPos = this._playerNode.position;
+this._lockedAngleRad = Math.atan2(targetPos.y - myPos.y, targetPos.x - myPos.x);
+}
+/** 外部扣血调用接口（检测 50% 血量狂暴转换） */
+public takeDamage(amount: number): void {
+this._currentHp = Math.max(0, this._currentHp - amount);
+if (!this._isEnraged && this._currentHp > 0 && this._currentHp <= this._cfg.maxHp * 0.5) {
+this._isEnraged = true;
+// 可在此处触发一次屏幕微震与狂暴特效提示
+}
+}
+}
+
+### 2. 发给 OhMyGame Agent 的一键接入指令（直接复制）
+
+```text
+请帮我在项目中创建通用 Boss 状态机脚本 `assets/scripts/enemy/BossController.ts`（使用我提供的代码），并按以下规范配置 Boss 预制体：
+1. 创建 `Boss_Base.prefab`：
+   - 根节点挂载 `BossController`；
+   - 底部挂载一个子节点 `WarnGraphics`（添加 `Graphics` 组件，确保预警线渲染在 Boss 本体下方、地面之上）；
+   - 中间挂载 `OuterLayer`、`MidLayer`、`InnerCore` 三个 `Sprite` 子节点（使用我们切出的纯白可染色 Boss 分层底图，脚本初始化时会自动根据配置染成红/绿/蓝/黑化属性色并差速旋转）。
+2. 在波次控制器 `WaveManager` 中，当波次达到 `15, 20, 30, 40, 50, 60, 70` 时生成 Boss 并调用 `bossCtrl.initBoss(playerNode, bossConfig)`，确保子弹发射接口 `fireFanBullets` 接入现有的敌方子弹对象池。
