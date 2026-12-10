@@ -723,5 +723,149 @@
       ]
     },
     "versionCode": 1
+  },
+  "8e6793ff-53e6-477d-bf76-98b706276c5f": {
+    "url": "db://assets/resources/art/expedition-face.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "8e6793ff-53e6-477d-bf76-98b706276c5f@6c48a": {
+    "url": "db://assets/resources/art/expedition-face.png@6c48a",
+    "value": {
+      "depends": [
+        "8e6793ff-53e6-477d-bf76-98b706276c5f"
+      ]
+    },
+    "versionCode": 1
+  },
+  "345c8298-e336-4136-a804-d220797719fe": {
+    "url": "db://assets/resources/art/icons/combat-pause.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "d0e4facf-a621-40a6-a648-b4c6e5d66035": {
+    "url": "db://assets/resources/art/icons/combat-shop-ready.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "d68a103d-2b6f-4e9c-8844-4e4bc2dcbd1f": {
+    "url": "db://assets/resources/art/icons/combat-shop.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "345c8298-e336-4136-a804-d220797719fe@6c48a": {
+    "url": "db://assets/resources/art/icons/combat-pause.png@6c48a",
+    "value": {
+      "depends": [
+        "345c8298-e336-4136-a804-d220797719fe"
+      ]
+    },
+    "versionCode": 1
+  },
+  "d68a103d-2b6f-4e9c-8844-4e4bc2dcbd1f@6c48a": {
+    "url": "db://assets/resources/art/icons/combat-shop.png@6c48a",
+    "value": {
+      "depends": [
+        "d68a103d-2b6f-4e9c-8844-4e4bc2dcbd1f"
+      ]
+    },
+    "versionCode": 1
+  },
+  "d0e4facf-a621-40a6-a648-b4c6e5d66035@6c48a": {
+    "url": "db://assets/resources/art/icons/combat-shop-ready.png@6c48a",
+    "value": {
+      "depends": [
+        "d0e4facf-a621-40a6-a648-b4c6e5d66035"
+      ]
+    },
+    "versionCode": 1
+  },
+  "90499e0f-c507-446c-ba1e-2c1d27bdbda6": {
+    "url": "db://assets/resources/art/icons/attack-base-gold.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "4f5e72bb-e64c-41be-b6b9-9523963f97fe": {
+    "url": "db://assets/resources/art/icons/attack-base-manual.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "c6322255-2209-4f79-b4c2-64318676daea": {
+    "url": "db://assets/resources/art/icons/attack-orbit-auto.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "c5f55550-6f8b-465b-834e-0aeb9bf9fdae": {
+    "url": "db://assets/resources/art/icons/attack-orbit-manual.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "b3c7c3d4-b23e-4160-8918-fafe7edd346d": {
+    "url": "db://assets/resources/art/icons/attack-shard.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "90499e0f-c507-446c-ba1e-2c1d27bdbda6@6c48a": {
+    "url": "db://assets/resources/art/icons/attack-base-gold.png@6c48a",
+    "value": {
+      "depends": [
+        "90499e0f-c507-446c-ba1e-2c1d27bdbda6"
+      ]
+    },
+    "versionCode": 1
+  },
+  "b3c7c3d4-b23e-4160-8918-fafe7edd346d@6c48a": {
+    "url": "db://assets/resources/art/icons/attack-shard.png@6c48a",
+    "value": {
+      "depends": [
+        "b3c7c3d4-b23e-4160-8918-fafe7edd346d"
+      ]
+    },
+    "versionCode": 1
+  },
+  "c5f55550-6f8b-465b-834e-0aeb9bf9fdae@6c48a": {
+    "url": "db://assets/resources/art/icons/attack-orbit-manual.png@6c48a",
+    "value": {
+      "depends": [
+        "c5f55550-6f8b-465b-834e-0aeb9bf9fdae"
+      ]
+    },
+    "versionCode": 1
+  },
+  "4f5e72bb-e64c-41be-b6b9-9523963f97fe@6c48a": {
+    "url": "db://assets/resources/art/icons/attack-base-manual.png@6c48a",
+    "value": {
+      "depends": [
+        "4f5e72bb-e64c-41be-b6b9-9523963f97fe"
+      ]
+    },
+    "versionCode": 1
+  },
+  "c6322255-2209-4f79-b4c2-64318676daea@6c48a": {
+    "url": "db://assets/resources/art/icons/attack-orbit-auto.png@6c48a",
+    "value": {
+      "depends": [
+        "c6322255-2209-4f79-b4c2-64318676daea"
+      ]
+    },
+    "versionCode": 1
   }
 }

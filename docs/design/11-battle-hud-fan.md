@@ -45,6 +45,12 @@ killProgress.fillRange = killFillRange(game.run.waveKills, game.killQuota);
 
 [锁定点击提示](hud-fan-review/locked-hint.png) · [冷却状态](hud-fan-review/cooldown.png) · [最大右安全区](hud-fan-review/safe-area.png)
 
+## 新版普攻按钮
+
+战斗界面不再显示独立的「自动开火／手动瞄准」开关。默认自动索敌；按住普攻切到橙红瞄准状态，拖动接管弹道，松手回到青色自动状态。未拖动时，普攻仍辅助瞄准射程内最近目标；支持双指移动与瞄准，原攻速和 360 射程不变。
+
+五张正式纹理由切图脚本从 `ui/攻击按钮` 导入。方向环的指针原始朝向为右上 45°，组装时减去 45°，使它与指尖拖动方向一致。[切图脚本](../../tools/prepare-attack-button.ps1)
+
 ## 验证
 
 - `npm run check`：74项玩法/存档/音频/控制/布局测试、6项微信配置、TypeScript及15脚本工程检查通过；最后描边微调后类型检查再次通过。

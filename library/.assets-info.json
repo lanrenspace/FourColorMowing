@@ -14,7 +14,7 @@
       "uuid": "7913ec24-0e26-4b4d-b2ae-3ff14c07d69d"
     },
     "resources\\art": {
-      "time": 1796811665313.5994,
+      "time": 1796812607034.7986,
       "uuid": "29ba20bc-2609-44ea-bd70-4d9221bf0824"
     },
     "resources\\audio": {
@@ -42,11 +42,11 @@
       "uuid": "2ff66f37-50b4-4901-b6d2-97174998de0a"
     },
     "resources\\art\\icons": {
-      "time": 1796808797784.5696,
+      "time": 1796872789572.601,
       "uuid": "329c7535-2daf-44c1-874e-b82b704ea10a"
     },
     "scripts\\FourColorGame.ts": {
-      "time": 1796709385595.4563,
+      "time": 1796872661608.013,
       "uuid": "4f96240f-c954-60b9-679b-9c4918522c01"
     },
     "scripts\\audio\\FourColorAudio.ts": {
@@ -78,7 +78,7 @@
       "uuid": "22515746-3988-402c-926e-73f52aac5d13"
     },
     "scripts\\core\\simulation.ts": {
-      "time": 1796807652594.834,
+      "time": 1796873470959.9084,
       "uuid": "505e3c56-58e2-4a51-9db1-a3c094144c78"
     },
     "scripts\\platform\\WeChatPlatform.ts": {
@@ -90,7 +90,7 @@
       "uuid": "88c226bb-69a7-462f-9ba5-347ec89cdef4"
     },
     "scripts\\ui\\GameView.ts": {
-      "time": 1796812203287.8452,
+      "time": 1796873470970.9116,
       "uuid": "19c0f6ba-6325-40b8-abf2-a8add8ab43ba"
     },
     "resources.meta": {
@@ -345,7 +345,7 @@
       "time": 1796625952078.2815
     },
     "scripts\\core\\controls.ts": {
-      "time": 1796809373165.9897,
+      "time": 1796868107793.5718,
       "uuid": "cf0c7c83-5825-4981-983f-0dd2f770a016"
     },
     "scripts\\core\\controls.ts.meta": {
@@ -497,6 +497,69 @@
     "resources\\art\\lobby-gate.jpg": {
       "time": 1796811665298.5964,
       "uuid": "f4e988c4-e565-415e-8cfe-c845cbc9fbaf"
+    },
+    "resources\\art\\expedition-face.png.meta": {
+      "time": 1796812607034.7986
+    },
+    "resources\\art\\expedition-face.png": {
+      "time": 1796812607014.794,
+      "uuid": "8e6793ff-53e6-477d-bf76-98b706276c5f"
+    },
+    "resources\\art\\icons\\combat-pause.png.meta": {
+      "time": 1796868128718.935
+    },
+    "resources\\art\\icons\\combat-shop-ready.png.meta": {
+      "time": 1796868128797.5933
+    },
+    "resources\\art\\icons\\combat-shop.png.meta": {
+      "time": 1796868128633.368
+    },
+    "resources\\art\\icons\\combat-pause.png": {
+      "time": 1796868128717.9343,
+      "uuid": "345c8298-e336-4136-a804-d220797719fe"
+    },
+    "resources\\art\\icons\\combat-shop.png": {
+      "time": 1796868128620.365,
+      "uuid": "d68a103d-2b6f-4e9c-8844-4e4bc2dcbd1f"
+    },
+    "resources\\art\\icons\\combat-shop-ready.png": {
+      "time": 1796868128796.5933,
+      "uuid": "d0e4facf-a621-40a6-a648-b4c6e5d66035"
+    },
+    "resources\\art\\icons\\attack-base-gold.png.meta": {
+      "time": 1796872786740.5564
+    },
+    "resources\\art\\icons\\attack-base-manual.png.meta": {
+      "time": 1796872788583.9758
+    },
+    "resources\\art\\icons\\attack-orbit-auto.png.meta": {
+      "time": 1796872787947.5586
+    },
+    "resources\\art\\icons\\attack-orbit-manual.png.meta": {
+      "time": 1796872789572.601
+    },
+    "resources\\art\\icons\\attack-shard.png.meta": {
+      "time": 1796872786898.7393
+    },
+    "resources\\art\\icons\\attack-base-gold.png": {
+      "time": 1796873523649.2722,
+      "uuid": "90499e0f-c507-446c-ba1e-2c1d27bdbda6"
+    },
+    "resources\\art\\icons\\attack-shard.png": {
+      "time": 1796873523857.4768,
+      "uuid": "b3c7c3d4-b23e-4160-8918-fafe7edd346d"
+    },
+    "resources\\art\\icons\\attack-orbit-manual.png": {
+      "time": 1796873527621.5764,
+      "uuid": "c5f55550-6f8b-465b-834e-0aeb9bf9fdae"
+    },
+    "resources\\art\\icons\\attack-base-manual.png": {
+      "time": 1796873525932.1772,
+      "uuid": "4f5e72bb-e64c-41be-b6b9-9523963f97fe"
+    },
+    "resources\\art\\icons\\attack-orbit-auto.png": {
+      "time": 1796873525127.756,
+      "uuid": "c6322255-2209-4f79-b4c2-64318676daea"
     }
   },
   "missing": {}

@@ -56,7 +56,11 @@ $out=Join-Path $root 'assets/resources/art/icons'
 New-Item -ItemType Directory -Force $out | Out-Null
 $source=Join-Path $root '.ohmygame/media/generated/Production-game-UI-icon-sheet-EXACTLY-3.png'
 $names=@('r','g','b','k','coin','point','bomb','pulse','core')
-for($i=0;$i -lt 9;$i++){[PrismArt]::Icon($source,(Join-Path $out ($names[$i]+'.png')),($i%3),[math]::Floor($i/3))}
+for($i=0;$i -lt $names.Length;$i++){
+  # The current currency assets are prepared by prepare-currency-icons.ps1.
+  if ($names[$i] -in @('coin','point')) { continue }
+  [PrismArt]::Icon($source,(Join-Path $out ($names[$i]+'.png')),($i%3),[math]::Floor($i/3))
+}
 New-Item -ItemType Directory -Force (Join-Path $root 'build-templates/wechatgame') | Out-Null
 [PrismArt]::Brand((Join-Path $root 'docs/art/source/user-prism-logo.jpg'),(Join-Path $root 'assets/resources/art/logo.png'),(Join-Path $root 'assets/resources/art/title.png'),(Join-Path $root 'tools/fonts/ZCOOLXiaoWei-Title.ttf'))
 [PrismArt]::Logo((Join-Path $root 'docs/art/source/user-prism-logo.jpg'),(Join-Path $root 'assets/resources/art/logo.png'),(Join-Path $root 'build-templates/wechatgame/prism-splash.png'),(Join-Path $root 'tools/fonts/ZCOOLXiaoWei-Title.ttf'))

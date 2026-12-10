@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../assets/scripts/core/simulation';
 import { RULES } from '../assets/scripts/core/balance';
-import { combatLayout, containsCapsule, containsControl, joystickOrigin, killFillRange, lobbyLayout, makeCombatViewport, movementArea, rectsOverlap } from '../assets/scripts/core/controls';
+import { combatLayout, containsControl, joystickOrigin, killFillRange, lobbyLayout, makeCombatViewport, movementArea, rectsOverlap } from '../assets/scripts/core/controls';
 
 function tick(game:Game,seconds:number):void { for(let i=0;i<Math.round(seconds/RULES.fixedStep);i++)game.advance(RULES.fixedStep); }
 function fixture():Game {
@@ -44,13 +44,44 @@ test('手动普攻仍选择360射程内最近的存活目标',()=>{
   const shot=game.projectiles.find(p=>p.ally);assert.ok(shot);assert.ok(Math.abs(shot.vx)<0.001);assert.ok(shot.vy>0);
 });
 
+test('自动模式按住时可拖动接管弹道，松手恢复自动接敌与索敌',()=>{
+  const game=fixture();
+  const x=game.player.x;
+  game.enemies[0].x=x+600;
+  game.setAttackTouch(true);
+  game.requestAttack();
+  game.setAttackTouch(true,Math.PI/2);
+  tick(game,RULES.fixedStep);
+  assert.equal(game.player.x,x);
+  const shot=game.projectiles.find(p=>p.ally)!;
+  assert.ok(shot.vy>0 && Math.abs(shot.vx)<1e-8);
+  assert.equal(shot.range,360);
+  assert.equal(game.manualAimAngle,Math.PI/2);
+  game.setAttackTouch(false);
+  assert.equal(game.manualAimAngle,null);
+  tick(game,0.1);assert.ok(game.player.x>x);
+  game.enemies[0].x=game.player.x+180;
+  game.enemies[0].y=game.player.y;
+  tick(game,0.3);
+  assert.ok(game.projectiles.some(p=>p.ally&&p.vx>0&&Math.abs(p.vy)<1e-8));
+});
+test('手动松开拖拽不留下排队射击；轻触仍可对最近目标点射',()=>{
+  const game=fixture();game.setAutoAttack(false);
+  game.setAttackTouch(true);game.requestAttack();
+  game.setAttackTouch(true,Math.PI);game.setAttackTouch(false);
+  tick(game,0.1);assert.equal(shots(game),0);
+  game.setAttackTouch(true);game.requestAttack();game.setAttackTouch(false);
+  tick(game,0.1);assert.equal(shots(game),1);
+  assert.ok(game.projectiles.some(p=>p.ally&&p.vx>0));
+});
 test('暂停、商店、取消与模式切换清除长按和排队，不恢复幽灵射击',()=>{
   for(const modal of ['pause','shop','cancel','mode'] as const){
-    const game=fixture();game.setAutoAttack(false);game.setAttackHeld(true);game.requestAttack();
+    const game=fixture();game.setAutoAttack(false);game.setAttackHeld(true);game.setAttackTouch(true,Math.PI);game.requestAttack();
     if(modal==='pause'){game.pause();game.resume();}
     else if(modal==='shop'){game.openShop();game.closeShop();}
     else if(modal==='mode'){game.setAutoAttack(true);game.setAutoAttack(false);}
     else game.clearAttackInput();
+    assert.equal(game.manualAimAngle,null,modal);
     tick(game,0.5);assert.equal(shots(game),0,modal);
   }
 });
@@ -94,16 +125,12 @@ test('多手机双侧安全边锚定、相同拇指高度及足够的实际触�
     assert.ok(Math.abs((c.joystick.x-c.left)-(c.right-c.attack.x))<1e-8);
     assert.ok(c.attack.radius*2*px>=80,`${d.width}: attack`);
     assert.ok(c.bomb.radius*2*px>=52,`${d.width}: skill`);
-    assert.ok(c.mode.height*px>=42,`${d.width}: mode`);
     assert.ok(c.shop.height*px>=43.99,`${d.width}: shop`);
     for(const p of [c.attack,c.bomb,c.pulse,c.joystick]){
       assert.ok(p.x-p.radius>=c.left&&p.x+p.radius<=c.right);
       assert.ok(p.y-p.radius>=c.bottom&&p.y+p.radius<=c.top);
     }
     assert.ok(Math.hypot(c.bomb.x-c.pulse.x,c.bomb.y-c.pulse.y)>c.bomb.radius+c.pulse.radius+6*c.scale);
-    assert.ok(c.bomb.x+c.bomb.radius<c.mode.x);
-    assert.ok(!containsCapsule({x:c.mode.x,y:c.mode.y},c.mode));
-    assert.ok(containsCapsule({x:c.mode.x+c.mode.width/2,y:c.mode.y+c.mode.height/2},c.mode));
     assert.ok(movementArea(c.joystick,c));
     for(const p of [c.attack,c.bomb,c.pulse])assert.equal(movementArea(p,c),false);
     const origin=joystickOrigin({x:c.movement.x,y:c.movement.y},c);
@@ -126,7 +153,11 @@ test('顶部信息对齐各自安全边缘、铭牌居中，按钮不相交',()=
     assert.ok(Math.abs(w.x+w.width/2-640)<1e-8);
     assert.equal(c.top-w.y-w.height,16);
     assert.equal(c.status.x-c.left,24);
-    assert.equal(c.right-c.pause.x-c.pause.width,24);
+    assert.ok(Math.abs(c.right-c.pause.x-c.pause.width-24)<1e-8);
+    assert.equal(c.shop.width,c.shop.height);
+    assert.equal(c.shop.width,c.pause.width);
+    assert.equal(c.shop.y,c.pause.y);
+    assert.ok(c.shop.width*c.viewport.pixelsPerUnit>=44-1e-8);
     assert.ok(c.shop.x+c.shop.width<c.pause.x);
     // Landscape phones have enough horizontal room for the single-row header.
     if(d.width/d.height>=16/9){assert.ok(c.status.x+c.status.width<w.x);assert.ok(w.x+w.width<c.shop.x);}

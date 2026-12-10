@@ -38,12 +38,15 @@ export class FourColorGame extends Component {
   private readonly keys = new Set<KeyCode>();
   private readonly joystick: JoystickState = { origin: { x: 135, y: 240 }, current: { x: 135, y: 240 }, active: false };
   private touchId: number | null = null;
-  private attackTouchId: number | null = null;
+  private attackTouch: { id: number; origin: { x: number; y: number } } | null = null;
   private touchButtons = new Map<number, { x: number; y: number; phase: string }>();
+  private readonly volumeTouches = new Map<number, 'music' | 'effects'>();
+  private pendingPreferences = false;
   private unsubscribePlatform = (): void => {};
   private savedRevision = -1;
   private elapsed = 0;
   private uiClock = 0;
+  private drawnAudioStatus = '';
   private dirty = true;
 
   onLoad(): void {
@@ -87,7 +90,6 @@ export class FourColorGame extends Component {
       rebirth: () => this.perform(() => this.model.rebirth()), home: () => this.perform(() => this.model.returnToLobby()),
       abandon: () => this.perform(() => this.model.abandon()), pause: () => this.perform(() => this.model.pause()),
       resume: () => this.perform(() => this.model.resume()), skill: key => this.perform(() => this.model.cast(key)),
-      toggleAttack: () => { this.model.setAutoAttack(!this.model.autoAttack); this.clearInput(); this.dirty = true; },
       buy: (slot: number) => this.perform(() => this.model.buy(slot)),
       upgrade: (item: PermanentItem) => this.perform(() => this.model.upgrade(item)),
       chapter: (key: ChapterId) => this.perform(() => this.model.chooseChapter(key)),
@@ -95,9 +97,10 @@ export class FourColorGame extends Component {
       talent: (id: TalentId) => this.perform(() => this.model.learnTalent(id)),
       resetTalents: () => this.perform(() => this.model.resetTalents()),
       mainColor: (key: ColorKey) => this.perform(() => this.model.chooseMainColor(key)),
-      settings: change => {
+      settings: (change, persist = true) => {
         Object.assign(this.preferences, change);
-        if (!this.previewFixture && !savePreferences(this.platform, this.preferences)) console.warn('[Preferences] settings could not be saved');
+        this.pendingPreferences = true;
+        if (persist) this.flushPreferences();
         this.audio.configure(this.preferences.music, this.preferences.effects); this.dirty = true;
       },
       previewSound: () => this.audio.playCues(['purchase']),
@@ -145,9 +148,9 @@ export class FourColorGame extends Component {
     this.resizeWorld();
     this.refreshCombatControls();
     const phase = this.model.phase;
-    if ((phase !== 'battle' || this.renderer.blocking) && (this.joystick.active || this.keys.size || this.attackTouchId !== null)) this.clearInput();
+    if ((phase !== 'battle' || this.renderer.blocking) && (this.joystick.active || this.keys.size || this.attackTouch)) this.clearInput();
     if (phase === 'battle' && !this.renderer.blocking) {
-      this.model.setAttackHeld(this.attackTouchId !== null || this.keys.has(KeyCode.SPACE));
+      this.model.setAttackHeld(this.keys.has(KeyCode.SPACE));
       if (this.joystick.active) this.model.setMovement((this.joystick.current.x - this.joystick.origin.x) / this.combatControls.travel, (this.joystick.current.y - this.joystick.origin.y) / this.combatControls.travel);
       else this.model.setMovement(
         Number(this.keys.has(KeyCode.KEY_D) || this.keys.has(KeyCode.ARROW_RIGHT)) - Number(this.keys.has(KeyCode.KEY_A) || this.keys.has(KeyCode.ARROW_LEFT)),
@@ -159,7 +162,8 @@ export class FourColorGame extends Component {
     if (this.model.phase !== phase) { this.clearInput(); this.dirty = true; }
     this.world.render(this.model, phase === 'lobby' ? this.elapsed : this.model.totalSeconds, this.preferences.lowEffects);
     this.persist();
-    if (this.dirty || this.model.phase === 'battle' || (this.model.phase === 'lobby' && this.uiClock >= 1 / 30)) this.draw();
+    const diagnosticsChanged = this.renderer.showingSettings && this.drawnAudioStatus !== this.audio.statusText;
+    if (this.dirty || diagnosticsChanged || this.model.phase === 'battle' || (this.model.phase === 'lobby' && this.uiClock >= 1 / 30)) this.draw();
   }
   private resizeWorld(): void {
     const halfHeight = this.camera.orthoHeight;
@@ -180,7 +184,8 @@ export class FourColorGame extends Component {
     const frame = view.getFrameSize();
     const halfWidth = this.camera.orthoHeight * frame.width / Math.max(1, frame.height);
     const sideSpace = Math.max(0, halfWidth - 640 - 24);
-    this.renderer.render(this.model, this.joystick, this.storage, this.safeMargin, this.elapsed, sideSpace, this.audio.statusText, this.combatControls);
+    this.drawnAudioStatus = this.audio.statusText;
+    this.renderer.render(this.model, this.joystick, this.storage, this.safeMargin, this.elapsed, sideSpace, this.drawnAudioStatus, this.combatControls);
     this.dirty = false; this.uiClock = 0;
   }
   private perform(action: () => unknown): void {
@@ -215,27 +220,67 @@ export class FourColorGame extends Component {
     const local = this.content.getComponent(UITransform)!.convertToNodeSpaceAR(world);
     return { x: local.x, y: local.y };
   }
+  private flushPreferences(): void {
+    if (!this.pendingPreferences) return;
+    this.pendingPreferences = false;
+    if (!this.previewFixture && !savePreferences(this.platform, this.preferences)) console.warn('[Preferences] settings could not be saved');
+  }
   private onTouchStart(event: EventTouch): void {
     this.audio.unlock();
     const p = event.getLocation(), point = this.pointer(p.x, p.y), id = event.getID();
     if (id === null) return;
+    const volume = this.renderer.volumeControlAt(point);
+    if (volume) {
+      // Keep a single owner for each slider, even when two fingers land together.
+      if (![...this.volumeTouches.values()].includes(volume)) {
+        this.volumeTouches.set(id, volume);
+        this.renderer.dragVolume(volume, point.x);
+      }
+      return;
+    }
     const combat = this.model.phase === 'battle' && !this.renderer.blocking;
     if (combat && containsControl(point, this.combatControls.attack, 6 * this.combatControls.scale)) {
-      if (this.attackTouchId === null) { this.attackTouchId = id; this.model.requestAttack(); this.model.setAttackHeld(true); }
+      if (!this.attackTouch) {
+        this.attackTouch = { id, origin: point };
+        this.model.setAttackTouch(true);
+        this.model.requestAttack();
+      }
     } else if (combat && movementArea(point, this.combatControls) && this.touchId === null && !this.renderer.hitTest(point)) {
       this.touchId = id; this.joystick.active = true; this.joystick.origin = joystickOrigin(point, this.combatControls); this.joystick.current = point;
     } else this.touchButtons.set(id, { ...point, phase: this.model.phase });
   }
   private onTouchMove(event: EventTouch): void {
     const id = event.getID();
-    if (id === null || id !== this.touchId || !this.joystick.active) return;
-    const point = event.getLocation(); this.joystick.current = this.pointer(point.x, point.y);
+    if (id === null) return;
+    const volume = this.volumeTouches.get(id);
+    if (volume) {
+      const p = event.getLocation();
+      this.renderer.dragVolume(volume, this.pointer(p.x, p.y).x);
+      return;
+    }
+    if (id === this.attackTouch?.id) {
+      const p = event.getLocation(), point = this.pointer(p.x, p.y);
+      const dx = point.x - this.attackTouch.origin.x, dy = point.y - this.attackTouch.origin.y;
+      const deadZone = 8 * this.combatControls.scale;
+      this.model.setAttackTouch(true, Math.hypot(dx, dy) >= deadZone ? Math.atan2(dy, dx) : null);
+    } else if (id === this.touchId && this.joystick.active) {
+      const point = event.getLocation();
+      this.joystick.current = this.pointer(point.x, point.y);
+    }
   }
   private onTouchEnd(event: EventTouch): void {
     this.audio.unlock();
     const id = event.getID();
     if (id === null) return;
-    if (id === this.attackTouchId) { this.attackTouchId = null; this.model.setAttackHeld(this.keys.has(KeyCode.SPACE)); return; }
+    const volume = this.volumeTouches.get(id);
+    if (volume) {
+      const p = event.getLocation();
+      this.renderer.dragVolume(volume, this.pointer(p.x, p.y).x);
+      this.volumeTouches.delete(id);
+      this.flushPreferences();
+      return;
+    }
+    if (id === this.attackTouch?.id) { this.attackTouch = null; this.model.setAttackTouch(false); return; }
     if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); return; }
     const start = this.touchButtons.get(id); this.touchButtons.delete(id);
     if (!start || start.phase !== this.model.phase) return;
@@ -249,8 +294,9 @@ export class FourColorGame extends Component {
   private onTouchCancel(event: EventTouch): void {
     const id = event.getID();
     if (id === null) return;
+    if (this.volumeTouches.delete(id)) this.flushPreferences();
     this.touchButtons.delete(id);
-    if (id === this.attackTouchId) { this.attackTouchId = null; this.model.clearAttackInput(); }
+    if (id === this.attackTouch?.id) { this.attackTouch = null; this.model.clearAttackInput(); }
     if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); }
   }
   private onKeyDown(event: EventKeyboard): void {
@@ -258,7 +304,7 @@ export class FourColorGame extends Component {
     if (this.keys.has(event.keyCode)) return;
     this.keys.add(event.keyCode);
     if (event.keyCode === KeyCode.ESCAPE) {
-      if (this.renderer.blocking) this.renderer.dismiss();
+      if (this.renderer.blocking) { this.renderer.dismiss(); this.clearInput(); }
       else this.perform(() => {
         if (this.model.phase === 'shop') this.model.closeShop();
         else if (this.model.phase === 'paused') this.model.resume();
@@ -274,7 +320,8 @@ export class FourColorGame extends Component {
   private cast(key: SkillKey): void { if (!this.renderer.blocking) this.perform(() => this.model.cast(key)); }
   private onKeyUp(event: EventKeyboard): void { this.keys.delete(event.keyCode); }
   private clearInput(): void {
-    this.keys.clear(); this.touchButtons.clear(); this.touchId = null; this.attackTouchId = null; this.joystick.active = false;
+    this.flushPreferences(); this.volumeTouches.clear();
+    this.keys.clear(); this.touchButtons.clear(); this.touchId = null; this.attackTouch = null; this.joystick.active = false;
     this.model.clearAttackInput();
     this.model.setMovement(0, 0);
   }
@@ -286,6 +333,7 @@ export class FourColorGame extends Component {
   }
   private onResize(): void { this.refreshScreenInfo(); this.clearInput(); this.model.pause(); this.dirty = true; }
   onDestroy(): void {
+    this.flushPreferences();
     this.renderer.destroy(); this.world.destroy();
     this.unsubscribePlatform();
     input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);

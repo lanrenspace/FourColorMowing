@@ -205,7 +205,7 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
             active: false
           };
           this.touchId = null;
-          this.attackTouchId = null;
+          this.attackTouch = null;
           this.touchButtons = new Map();
 
           this.unsubscribePlatform = () => {};
@@ -408,10 +408,10 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
           this.resizeWorld();
           this.refreshCombatControls();
           const phase = this.model.phase;
-          if ((phase !== 'battle' || this.renderer.blocking) && (this.joystick.active || this.keys.size || this.attackTouchId !== null)) this.clearInput();
+          if ((phase !== 'battle' || this.renderer.blocking) && (this.joystick.active || this.keys.size || this.attackTouch)) this.clearInput();
 
           if (phase === 'battle' && !this.renderer.blocking) {
-            this.model.setAttackHeld(this.attackTouchId !== null || this.keys.has(KeyCode.SPACE));
+            this.model.setAttackHeld(this.keys.has(KeyCode.SPACE));
             if (this.joystick.active) this.model.setMovement((this.joystick.current.x - this.joystick.origin.x) / this.combatControls.travel, (this.joystick.current.y - this.joystick.origin.y) / this.combatControls.travel);else this.model.setMovement(Number(this.keys.has(KeyCode.KEY_D) || this.keys.has(KeyCode.ARROW_RIGHT)) - Number(this.keys.has(KeyCode.KEY_A) || this.keys.has(KeyCode.ARROW_LEFT)), Number(this.keys.has(KeyCode.KEY_W) || this.keys.has(KeyCode.ARROW_UP)) - Number(this.keys.has(KeyCode.KEY_S) || this.keys.has(KeyCode.ARROW_DOWN)));
             this.model.advance(dt);
           }
@@ -531,10 +531,13 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
           if (combat && (_crd && containsControl === void 0 ? (_reportPossibleCrUseOfcontainsControl({
             error: Error()
           }), containsControl) : containsControl)(point, this.combatControls.attack, 6 * this.combatControls.scale)) {
-            if (this.attackTouchId === null) {
-              this.attackTouchId = id;
+            if (!this.attackTouch) {
+              this.attackTouch = {
+                id,
+                origin: point
+              };
+              this.model.setAttackTouch(true);
               this.model.requestAttack();
-              this.model.setAttackHeld(true);
             }
           } else if (combat && (_crd && movementArea === void 0 ? (_reportPossibleCrUseOfmovementArea({
             error: Error()
@@ -551,20 +554,34 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
         }
 
         onTouchMove(event) {
+          var _this$attackTouch;
+
           const id = event.getID();
-          if (id === null || id !== this.touchId || !this.joystick.active) return;
-          const point = event.getLocation();
-          this.joystick.current = this.pointer(point.x, point.y);
+          if (id === null) return;
+
+          if (id === ((_this$attackTouch = this.attackTouch) == null ? void 0 : _this$attackTouch.id)) {
+            const p = event.getLocation(),
+                  point = this.pointer(p.x, p.y);
+            const dx = point.x - this.attackTouch.origin.x,
+                  dy = point.y - this.attackTouch.origin.y;
+            const deadZone = 8 * this.combatControls.scale;
+            this.model.setAttackTouch(true, Math.hypot(dx, dy) >= deadZone ? Math.atan2(dy, dx) : null);
+          } else if (id === this.touchId && this.joystick.active) {
+            const point = event.getLocation();
+            this.joystick.current = this.pointer(point.x, point.y);
+          }
         }
 
         onTouchEnd(event) {
+          var _this$attackTouch2;
+
           this.audio.unlock();
           const id = event.getID();
           if (id === null) return;
 
-          if (id === this.attackTouchId) {
-            this.attackTouchId = null;
-            this.model.setAttackHeld(this.keys.has(KeyCode.SPACE));
+          if (id === ((_this$attackTouch2 = this.attackTouch) == null ? void 0 : _this$attackTouch2.id)) {
+            this.attackTouch = null;
+            this.model.setAttackTouch(false);
             return;
           }
 
@@ -589,12 +606,14 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
         }
 
         onTouchCancel(event) {
+          var _this$attackTouch3;
+
           const id = event.getID();
           if (id === null) return;
           this.touchButtons.delete(id);
 
-          if (id === this.attackTouchId) {
-            this.attackTouchId = null;
+          if (id === ((_this$attackTouch3 = this.attackTouch) == null ? void 0 : _this$attackTouch3.id)) {
+            this.attackTouch = null;
             this.model.clearAttackInput();
           }
 
@@ -635,7 +654,7 @@ System.register(["__unresolved_0", "cc", "cc/env", "__unresolved_1", "__unresolv
           this.keys.clear();
           this.touchButtons.clear();
           this.touchId = null;
-          this.attackTouchId = null;
+          this.attackTouch = null;
           this.joystick.active = false;
           this.model.clearAttackInput();
           this.model.setMovement(0, 0);

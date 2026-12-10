@@ -72,7 +72,16 @@
             "resources\\art\\lobby-cone.png",
             "resources\\art\\lobby-rings.png",
             "resources\\art\\lobby-scan.png",
-            "resources\\art\\lobby-gate.jpg"
+            "resources\\art\\lobby-gate.jpg",
+            "resources\\art\\expedition-face.png",
+            "resources\\art\\icons\\combat-pause.png",
+            "resources\\art\\icons\\combat-shop-ready.png",
+            "resources\\art\\icons\\combat-shop.png",
+            "resources\\art\\icons\\attack-base-gold.png",
+            "resources\\art\\icons\\attack-base-manual.png",
+            "resources\\art\\icons\\attack-orbit-auto.png",
+            "resources\\art\\icons\\attack-orbit-manual.png",
+            "resources\\art\\icons\\attack-shard.png"
         ]
     }
 }

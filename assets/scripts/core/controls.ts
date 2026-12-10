@@ -32,7 +32,7 @@ export function rectsOverlap(a: ControlRect, b: ControlRect): boolean {
 export function combatLayout(viewport: CombatViewport = makeCombatViewport(1280,720)) {
   const { safe } = viewport, left = viewport.left + safe.left, right = viewport.right - safe.right;
   const bottom = viewport.bottom + safe.bottom, top = viewport.top - safe.top;
-  // About 90 CSS/window pixels for attack, 59 for skills, 44 for the mode capsule.
+  // About 90 CSS/window pixels for attack and 59 for skills.
   // No devicePixelRatio: a retina framebuffer is not a larger physical button.
   const scale = clamp(90 / (115 * viewport.pixelsPerUnit), 1.2, 1.75);
   const reach = 138 * scale, thumbY = bottom + 132 * scale;
@@ -43,12 +43,12 @@ export function combatLayout(viewport: CombatViewport = makeCombatViewport(1280,
     radius: 37.5 * scale,
   });
   const joystick = { x: left + reach, y: thumbY, radius: 66 * scale };
-  const buttonHeight = Math.max(64, 44 / viewport.pixelsPerUnit), buttonWidth = 138;
-  const pause = { x: right - 24 - buttonWidth, y: top - 20 - buttonHeight, width: buttonWidth, height: buttonHeight };
-  const shop = { ...pause, x: pause.x - buttonWidth - 14 };
-  const row = { x: shop.x - 12, y: shop.y, width: pause.x + pause.width - shop.x + 24, height: buttonHeight + 12 };
+  const buttonSize = Math.max(64, 44 / viewport.pixelsPerUnit);
+  const pause = { x: right - 24 - buttonSize, y: top - 20 - buttonSize, width: buttonSize, height: buttonSize };
+  const shop = { ...pause, x: pause.x - buttonSize - 12 };
+  const row = { x: shop.x, y: shop.y, width: pause.x + pause.width - shop.x, height: buttonSize };
   if (viewport.menu && rectsOverlap(row, viewport.menu)) {
-    shop.y = pause.y = viewport.menu.y - 16 - buttonHeight;
+    shop.y = pause.y = viewport.menu.y - 16 - buttonSize;
   }
   const status = { x: left + 24, y: top - 132, width: 366, height: 98 };
   const center = (viewport.left + viewport.right) / 2;
@@ -58,7 +58,6 @@ export function combatLayout(viewport: CombatViewport = makeCombatViewport(1280,
     // Small floating stick area: broad enough to acquire, but cannot steal header/buttons.
     movement: { x: left + 12, y: bottom + 12, width: Math.min((right-left)*.44, 520*scale), height: Math.min(430*scale, top-bottom-236) },
     travel: 58 * scale,
-    mode: { x: attack.x - 74*scale, y: attack.y + attack.radius + 20*scale, width: 148*scale, height: 56*scale },
     status, wave: { x: center - waveWidth/2, y: top - 128, width: waveWidth, height: 112 }, shop, pause,
   };
 }
@@ -94,12 +93,6 @@ export function killFillRange(kills: number, total: number): number {
 }
 export function containsControl(point: ControlPoint, control: RoundControl, padding = 0): boolean {
   return (point.x - control.x) ** 2 + (point.y - control.y) ** 2 <= (control.radius + padding) ** 2;
-}
-export interface CapsuleControl extends ControlPoint { width: number; height: number }
-export function containsCapsule(point: ControlPoint, control: CapsuleControl): boolean {
-  const radius = control.height / 2;
-  const x = Math.max(control.x + radius, Math.min(control.x + control.width - radius, point.x));
-  return containsControl(point, { x, y: control.y + radius, radius });
 }
 export function movementArea(point: ControlPoint, layout: CombatLayout = combatLayout()): boolean {
   const a = layout.movement;

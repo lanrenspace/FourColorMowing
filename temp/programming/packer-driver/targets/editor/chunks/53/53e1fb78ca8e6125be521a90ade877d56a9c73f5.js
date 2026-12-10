@@ -1,7 +1,7 @@
 System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__unresolved_3", "__unresolved_4", "__unresolved_5", "__unresolved_6", "__unresolved_7", "__unresolved_8", "__unresolved_9"], function (_export, _context) {
   "use strict";
 
-  var _reporterNs, _cclegacy, __checkObsolete__, __checkObsoleteInNamespace__, builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Sprite, SpriteFrame, Texture2D, tween, UIOpacity, UITransform, resources, CHAPTERS, CHAPTER_IDS, defaultPreferences, COLOR_NAMES, SKILLS, bossVolleyOffsets, pricePermanentSkill, waveConfig, COLORS, displayColor, isBlack, projectilePierceCount, SHOP_ITEMS, refreshPrice, permanentOffer, chapterUnlocked, shopOffer, combatLayout, containsCapsule, containsControl, killFillRange, lobbyLayout, VIEW_CENTER, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENTS, TALENT_RESET_COST, availableTalents, canLearnTalent, CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem, GameView, _crd, P, HEX, PRISM_GATE, GOLD_RIM, CYAN_RIM, RING_PERSPECTIVE, RING_OPACITY, color, ratioColor;
+  var _reporterNs, _cclegacy, __checkObsolete__, __checkObsoleteInNamespace__, builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Sprite, SpriteFrame, Texture2D, tween, UIOpacity, UITransform, resources, CHAPTERS, CHAPTER_IDS, defaultPreferences, COLOR_NAMES, SKILLS, bossVolleyOffsets, pricePermanentSkill, waveConfig, COLORS, displayColor, isBlack, projectilePierceCount, SHOP_ITEMS, refreshPrice, permanentOffer, chapterUnlocked, shopOffer, combatLayout, containsCapsule, containsControl, killFillRange, lobbyLayout, VIEW_CENTER, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENTS, TALENT_RESET_COST, availableTalents, canLearnTalent, CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem, GameView, _crd, P, HEX, PRISM_GATE, GOLD_RIM, CYAN_RIM, ATTACK_ART, ATTACK_CYAN, ATTACK_ORANGE, RING_PERSPECTIVE, RING_OPACITY, color, ratioColor;
 
   function _reportPossibleCrUseOfChapterId(extras) {
     _reporterNs.report("ChapterId", "../core/chapters", _context.meta, extras);
@@ -101,6 +101,10 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
   function _reportPossibleCrUseOfCombatLayout(extras) {
     _reporterNs.report("CombatLayout", "../core/controls", _context.meta, extras);
+  }
+
+  function _reportPossibleCrUseOfControlRect(extras) {
+    _reporterNs.report("ControlRect", "../core/controls", _context.meta, extras);
   }
 
   function _reportPossibleCrUseOfcombatLayout(extras) {
@@ -311,6 +315,15 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         width: 261 / 325,
         height: 140 / 205
       };
+      ATTACK_ART = {
+        autoOrbit: 'attack-orbit-auto',
+        manualOrbit: 'attack-orbit-manual',
+        goldFrame: 'attack-base-gold',
+        manualFrame: 'attack-base-manual',
+        shard: 'attack-shard'
+      };
+      ATTACK_CYAN = '#2EE6D6';
+      ATTACK_ORANGE = '#FF6B2B';
       RING_PERSPECTIVE = .45;
       RING_OPACITY = 155;
 
@@ -344,6 +357,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.pedestalMotion = null;
           this.iconLayer = void 0;
           this.textLayer = void 0;
+          this.attackButton = void 0;
+          this.attackLayers = void 0;
           this.rightMargin = 34;
           this.combatControls = (_crd && combatLayout === void 0 ? (_reportPossibleCrUseOfcombatLayout({
             error: Error()
@@ -439,7 +454,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.killProgress.color = color('#5CE4E0');
           fillNode.active = false;
 
-          for (const name of ['logo', 'title', 'prism-gate', 'lobby-gate', 'lobby-rings', 'lobby-cone', 'lobby-scan']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
+          for (const name of ['logo', 'title', 'prism-gate', 'lobby-gate', 'expedition-face', 'lobby-rings', 'lobby-cone', 'lobby-scan']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
             if (error || this.destroyed) return;
             const frame = new SpriteFrame();
             frame.texture = texture;
@@ -448,7 +463,19 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             this.assetsReady();
           });
 
-          const icons = ['r', 'g', 'b', 'k', 'coin', 'point', 'bomb', 'pulse', 'core', 'attack', 'system-frame', 'system-settings', 'system-help', ...(_crd && EQUIPMENT_IDS === void 0 ? (_reportPossibleCrUseOfEQUIPMENT_IDS({
+          this.attackButton = new Node('Btn_Attack');
+          this.attackButton.layer = Layers.Enum.UI_2D;
+          this.iconLayer.addChild(this.attackButton);
+          this.attackButton.active = false;
+          this.attackLayers = ['Ring_AutoAura', 'Ring_ManualAim', 'Bg_BaseFrame', 'Icon_Shard'].map(name => {
+            const node = new Node(name);
+            node.layer = Layers.Enum.UI_2D;
+            this.attackButton.addChild(node);
+            const sprite = node.addComponent(Sprite);
+            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+            return sprite;
+          });
+          const icons = ['r', 'g', 'b', 'k', 'coin', 'point', 'bomb', 'pulse', 'core', ...Object.values(ATTACK_ART), 'system-frame', 'system-settings', 'system-help', 'combat-shop', 'combat-pause', 'combat-shop-ready', ...(_crd && EQUIPMENT_IDS === void 0 ? (_reportPossibleCrUseOfEQUIPMENT_IDS({
             error: Error()
           }), EQUIPMENT_IDS) : EQUIPMENT_IDS).map(id => `build-${id}`), ...(_crd && CHARM_IDS === void 0 ? (_reportPossibleCrUseOfCHARM_IDS({
             error: Error()
@@ -532,6 +559,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.boxes = [];
           this.graphics.clear();
           this.killProgress.node.active = false;
+          if (game.phase !== 'battle' || this.blocking) this.attackButton.active = false;
           this.showPedestal(game.phase === 'lobby' && this.background.node.active);
           if (lobby) this.lobby(game, time);else if (game.phase === 'shop' || game.phase === 'paused') {
             this.battleWorld(game, time, joystick);
@@ -665,8 +693,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           }, P.cyan, true, false, 18);
           this.ratioBar(game.ratio, rightX + 18, 269, width - 36, true);
           this.text('弹色随加点 · 三色等比变黑', rightX + 16, 243, 15, P.muted, width - 32, false, 'center');
-          this.expeditionFrame(rightX, bottom + 26, width, 72, time);
-          this.button(rightX, bottom + 26, width, 72, game.hasCheckpoint ? `继续远征 · 第 ${game.run.completed + 1} 波` : '开始远征  ›', this.actions.start, P.gold, true, true);
+          this.expeditionButton(rightX, bottom + 26, width, 72, game.hasCheckpoint ? `继续远征 · 第 ${game.run.completed + 1} 波` : '开始远征', time);
           this.text(game.hasCheckpoint ? '本局进度已保留 · 构筑暂锁定' : '连续波次 · 第 15 波为试炼节点', rightX, bottom, 15, P.muted, width, false, 'center');
         }
 
@@ -1068,6 +1095,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         }
 
         hud(game) {
+          var _game$run$stock;
+
           const layout = this.combatControls,
                 sx = layout.status.x - 34,
                 sy = layout.status.y - 588;
@@ -1102,12 +1131,18 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.softGlow(tipX, trackY + 4, 10, '#50F2EA', 38);
           this.polygon(tipX, trackY + 4, 5, 4, '#82FFF1', 0);
           this.text(`${game.run.waveKills} / ${game.killQuota} 击杀`, w.x + 24, w.y + 20, 18, '#ACCAD5', w.width - 48, false, 'center', 28);
-          const shop = layout.shop,
-                pause = layout.pause;
-          this.bevel(shop.x - 12, shop.y - 10, pause.x + pause.width - shop.x + 24, shop.height + 24, color('#081723', 210), undefined, 15);
-          this.line(shop.x, shop.y + shop.height + 8, pause.x + pause.width, shop.y + shop.height + 8, color('#38576A', 90), 1);
-          this.button(shop.x, shop.y, shop.width, shop.height, '随机商店', this.actions.openShop, P.gold, true, false, 26);
-          this.button(pause.x, pause.y, pause.width, pause.height, '暂停', this.actions.pause, P.line, true, false, 26);
+          const ready = (_game$run$stock = game.run.stock) == null ? void 0 : _game$run$stock.cards.some(id => {
+            if (!id) return false;
+            const offer = (_crd && shopOffer === void 0 ? (_reportPossibleCrUseOfshopOffer({
+              error: Error()
+            }), shopOffer) : shopOffer)(game.run, (_crd && SHOP_ITEMS === void 0 ? (_reportPossibleCrUseOfSHOP_ITEMS({
+              error: Error()
+            }), SHOP_ITEMS) : SHOP_ITEMS)[id], game.profile);
+            return !offer.capped && game.run.money >= offer.price;
+          });
+          const shopIcon = ready && this.frames.has('combat-shop-ready') ? 'combat-shop-ready' : 'combat-shop';
+          this.combatMenuButton(layout.shop, shopIcon, '商店', this.actions.openShop);
+          this.combatMenuButton(layout.pause, 'combat-pause', '暂停', this.actions.pause);
           this.chip(34 + sx, 523 + sy, 164, 40, `${game.run.money} 金币`, P.gold);
           this.text(`${game.profile.points} 永久点`, 215 + sx, 543 + sy, 16, P.muted, 165);
           const wave = (_crd && waveConfig === void 0 ? (_reportPossibleCrUseOfwaveConfig({
@@ -1149,6 +1184,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         }
 
         battle(game, joystick, time) {
+          if (game.phase === 'battle' && !this.blocking) this.drawAttackGuide(game);
+
           if (this.preferences.range === 'always' || this.preferences.range === 'auto' && game.waveSeconds < 4) {
             // The fixed combat viewport clips the world overlay under the HUD.
             const g = this.graphics;
@@ -1358,21 +1395,85 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           }
         }
 
+        drawAttackGuide(game) {
+          const {
+            x,
+            y,
+            attackRange
+          } = game.player;
+          const angle = game.manualAimAngle;
+
+          if (angle !== null) {
+            const dx = Math.cos(angle),
+                  dy = Math.sin(angle);
+            const endX = x + dx * attackRange,
+                  endY = y + dy * attackRange;
+            if (!this.preferences.lowEffects) this.line(x + dx * 29, y + dy * 29, endX, endY, color(ATTACK_ORANGE, 48), 7);
+            this.line(x + dx * 29, y + dy * 29, endX, endY, color(ATTACK_ORANGE, 190), 2);
+            this.circle(endX, endY, 4, ATTACK_ORANGE, false, 1.5);
+          } else if (game.autoAttack) {
+            const target = game.basicAttackTarget;
+            if (!target) return;
+            const dx = target.x - x,
+                  dy = target.y - y,
+                  distance = Math.hypot(dx, dy);
+            const end = distance - target.radius;
+
+            for (let from = 29; from < end; from += 15) {
+              const to = Math.min(from + 8, end);
+              this.line(x + dx * from / distance, y + dy * from / distance, x + dx * to / distance, y + dy * to / distance, color(ATTACK_CYAN, 165), 2);
+            }
+          }
+        }
+
+        drawAttackButton(game, time) {
+          if (game.phase !== 'battle' || this.blocking) return;
+          const {
+            attack: a
+          } = this.combatControls;
+          const angle = game.manualAimAngle;
+          const held = angle !== null;
+          const auto = game.autoAttack && !held;
+          const frame = this.frames.get(held ? ATTACK_ART.manualFrame : ATTACK_ART.goldFrame);
+          const shard = this.frames.get(ATTACK_ART.shard);
+
+          if (!frame || !shard) {
+            this.attackButton.active = false;
+            const tint = held ? ATTACK_ORANGE : '#F5C242';
+            this.circle(a.x, a.y, a.radius, color('#0A1726', 230), true);
+            this.circle(a.x, a.y, a.radius, tint, false, 2);
+            if (auto || held) this.circle(a.x, a.y, a.radius * 1.25, auto ? ATTACK_CYAN : tint, false, 2);
+            this.polygon(a.x, a.y, a.radius * .33, 4, '#FFF0CF', 0);
+            return;
+          }
+
+          this.attackButton.active = true;
+          this.attackButton.setPosition(a.x, a.y, 0);
+
+          const apply = (sprite, art, size, rotation = 0) => {
+            sprite.node.active = !!art;
+            if (!art) return;
+            sprite.spriteFrame = art;
+            sprite.node.getComponent(UITransform).setContentSize(size, size);
+            sprite.node.angle = rotation;
+          }; // Register all crops to the same source scale (230 px visible base diameter).
+
+
+          const unit = 2 * a.radius / 230;
+          apply(this.attackLayers[0], auto ? this.frames.get(ATTACK_ART.autoOrbit) : undefined, 336 * unit, this.preferences.lowEffects ? 0 : time * 18 % 360);
+          apply(this.attackLayers[1], held ? this.frames.get(ATTACK_ART.manualOrbit) : undefined, 336 * unit, held ? angle * 180 / Math.PI - 45 : 0);
+          apply(this.attackLayers[2], frame, 256 * unit);
+          apply(this.attackLayers[3], shard, 128 * unit);
+          this.attackLayers[3].color = color(held ? '#FFD2AC' : '#FFFFFF');
+        }
+
         battleSkills(game, time) {
           const layout = this.combatControls,
                 a = layout.attack,
                 s = layout.scale;
           this.skillButton(game, 'bomb', layout.bomb.x, layout.bomb.y, HEX.r, '1', time, layout.bomb.radius);
           this.skillButton(game, 'pulse', layout.pulse.x, layout.pulse.y, '#53E6E0', '2', time, layout.pulse.radius);
-          this.softGlow(a.x, a.y, a.radius + 22 * s, '#F2C967', 95);
-          this.circle(a.x, a.y - 4 * s, a.radius + 3 * s, color('#020B14', 220), true);
-          this.discGradient(a.x, a.y, a.radius, '#FBE5A2', '#A77B38');
-          this.circle(a.x, a.y, a.radius - 5 * s, '#55462F', true);
-          this.discGradient(a.x, a.y, a.radius - 8 * s, '#263441', '#0A1726');
-          this.circle(a.x, a.y, a.radius - 10 * s, color('#C3AA6A', 170), false, 1.2 * s);
-          this.arcStroke(a.x, a.y, a.radius - 2 * s, 0.3, 2.65, '#FFF0B5', 2 * s);
-          this.icon('attack', a.x, a.y + 13 * s, 76 * s);
-          this.text('普攻', a.x - 49 * s, a.y - 31 * s, 23 * s, '#FFF0CF', 98 * s, true, 'center', 38 * s);
+          this.drawAttackButton(game, time);
           const m = layout.mode,
                 tint = game.autoAttack ? '#53F4EB' : '#FFC064';
           const cy = m.y + m.height / 2;
@@ -1594,7 +1695,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         }
 
         tutorialModal() {
-          const pages = [['移动与普攻', '左侧拖动摇杆；默认自动接敌与开火，移动优先。\n右下大按钮点按单发、长按连射，共用普攻攻速。\n上方切换自动 / 手动；手动不会自动靠近目标。'], ['危险与战技', '金色方向线表示危险：及时横向离开。\n右上角商店可随时暂停战斗，从随机货架选购，或用金币刷新。\n当局抽到炸弹或波，才能使用右侧技能按钮。'], ['成长与检查点', '完成击杀配额自动前进，并回复最多 15% 生命。\n第 15 波仅为试炼节点；两章均以 70 波结束远征。\n过 5 波可在暂停页转生；死亡不结算本局点数。']];
+          const pages = [['移动与普攻', '左侧拖动摇杆；默认自动接敌与开火，移动优先。\n右下普攻点按单发、长按连射，拖动可改变射击方向。\n上方切换自动 / 手动；自动模式下松手恢复索敌。'], ['危险与战技', '金色方向线表示危险：及时横向离开。\n右上角商店可随时暂停战斗，从随机货架选购，或用金币刷新。\n当局抽到炸弹或波，才能使用右侧技能按钮。'], ['成长与检查点', '完成击杀配额自动前进，并回复最多 15% 生命。\n第 15 波仅为试炼节点；两章均以 70 波结束远征。\n过 5 波可在暂停页转生；死亡不结算本局点数。']];
           const page = pages[this.tutorialPage];
           this.overlay();
           this.panel(260, 170, 760, 380, P.gold);
@@ -1627,7 +1728,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             this.text(row[0], 270, 505 - i * 56, 21, row[2], 105, true);
             this.text(row[1], 391, 505 - i * 56, 18, P.text, 615);
           });
-          this.text('左摇杆移动 · 右下普攻点按 / 长按 · 自动与手动可切换\n最近目标瞄准辅助，普攻射程 360；蓝色只降低攻速\n桌面：WASD / 方向键移动，空格普攻，1 / 2 技能，Esc 暂停\n连续七十波 · 第 5 波后可在暂停页转生 · 死亡不结本局点数', 270, 259, 17, P.muted, 730, false, 'left', 110);
+          this.text('左摇杆移动 · 右下普攻点按 / 长按 / 拖动瞄准\n松手恢复所选模式；普攻射程 360，蓝色只降低攻速\n桌面：WASD / 方向键移动，空格普攻，1 / 2 技能，Esc 暂停\n连续七十波 · 第 5 波后可在暂停页转生 · 死亡不结本局点数', 270, 259, 17, P.muted, 730, false, 'left', 110);
           this.button(774, 137, 234, 53, '明白了', () => {
             this.help = false;
           }, P.cyan, true, true);
@@ -1784,7 +1885,44 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           });
         }
 
+        combatMenuButton({
+          x,
+          y,
+          width: w,
+          height: h
+        }, icon, label, action) {
+          if (!this.frames.has(icon)) {
+            this.button(x, y, w, h, label, action, P.line, true, false, 17);
+            return;
+          }
+
+          this.picture(icon, x + w / 2, y + h / 2, w, h);
+          this.boxes.push({
+            x,
+            y,
+            w,
+            h,
+            action,
+            enabled: true
+          });
+        }
+
+        expeditionButton(x, y, w, h, title, time) {
+          this.expeditionFrame(x, y, w, h, time);
+          if (this.frames.has('expedition-face')) this.picture('expedition-face', x + w / 2, y + h / 2, w, h);else this.bevel(x, y, w, h, '#D5A04E', '#F9DD86', 11);
+          this.text(title, x + w * .07, y + h / 2, 27, '#4B2E12', w * .74, true, 'center', h - 6);
+          this.boxes.push({
+            x,
+            y,
+            w,
+            h,
+            action: this.actions.start,
+            enabled: true
+          });
+        }
+
         expeditionFrame(x, y, w, h, time) {
+          this.bevel(x - 4, y - 5, w + 8, h + 10, '#3B3128', '#827753', 13);
           const g = this.graphics,
                 cut = 15;
 
@@ -1802,9 +1940,9 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
           const rim = '#54EEE4';
           const low = this.preferences.lowEffects;
-          const pulse = low ? 1 : .86 + .14 * Math.cos(time * 2.1);
+          const pulse = low ? 1 : .97 + .03 * Math.cos(time * 2.1);
 
-          for (const [weight, alpha] of low ? [[1.4, 138]] : [[12, 12], [6, 31], [1.4, 146]]) {
+          for (const [weight, alpha] of low ? [[1.2, 67]] : [[12, 10], [5, 24], [1.2, 67]]) {
             trace(x - 6, y - 7, x + w + 6, y + h + 6);
             g.strokeColor = color(rim, Math.round(alpha * pulse));
             g.lineWidth = weight;
@@ -1825,15 +1963,20 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
             if (!low) {
               bracket();
-              g.strokeColor = color(rim, Math.round(54 * pulse));
-              g.lineWidth = 7;
+              g.strokeColor = color(rim, Math.round(73 * pulse));
+              g.lineWidth = 8;
               g.stroke();
             }
 
             bracket();
-            g.strokeColor = color('#92FFF1', Math.round(230 * pulse));
-            g.lineWidth = 2.2;
+            g.strokeColor = color('#5AE9E5', Math.round(251 * pulse));
+            g.lineWidth = 2.8;
             g.stroke();
+          }
+
+          for (const edge of [x - 6, x + w + 6]) {
+            if (!low) this.line(edge, y + 14, edge, y + h - 14, color(rim, 62), 8);
+            this.line(edge, y + 14, edge, y + h - 14, color('#58ECE8', 244), 3.2);
           }
         }
 

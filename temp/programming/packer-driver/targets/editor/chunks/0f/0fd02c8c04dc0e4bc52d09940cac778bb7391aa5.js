@@ -71,26 +71,25 @@ System.register(["cc"], function (_export, _context) {
       y: thumbY,
       radius: 66 * scale
     };
-    const buttonHeight = Math.max(64, 44 / viewport.pixelsPerUnit),
-          buttonWidth = 138;
+    const buttonSize = Math.max(64, 44 / viewport.pixelsPerUnit);
     const pause = {
-      x: right - 24 - buttonWidth,
-      y: top - 20 - buttonHeight,
-      width: buttonWidth,
-      height: buttonHeight
+      x: right - 24 - buttonSize,
+      y: top - 20 - buttonSize,
+      width: buttonSize,
+      height: buttonSize
     };
     const shop = { ...pause,
-      x: pause.x - buttonWidth - 14
+      x: pause.x - buttonSize - 12
     };
     const row = {
-      x: shop.x - 12,
+      x: shop.x,
       y: shop.y,
-      width: pause.x + pause.width - shop.x + 24,
-      height: buttonHeight + 12
+      width: pause.x + pause.width - shop.x,
+      height: buttonSize
     };
 
     if (viewport.menu && rectsOverlap(row, viewport.menu)) {
-      shop.y = pause.y = viewport.menu.y - 16 - buttonHeight;
+      shop.y = pause.y = viewport.menu.y - 16 - buttonSize;
     }
 
     const status = {

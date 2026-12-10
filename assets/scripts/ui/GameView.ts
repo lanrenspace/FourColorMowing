@@ -3,18 +3,31 @@ import { ChapterId, CHAPTERS, CHAPTER_IDS, TRIAL_WAVES } from '../core/chapters'
 import { Preferences, defaultPreferences } from '../core/preferences';
 import { RULES, COLOR_NAMES, SKILLS, SkillKey, bossVolleyOffsets, pricePermanentSkill, waveConfig } from '../core/balance';
 import { COLORS, ColorKey, DamageColor, RGB, displayColor, isBlack, projectilePierceCount } from '../core/color';
-import { PermanentItem, SHOP_ITEMS, refreshPrice, permanentOffer, playerRatio, newRun, chapterUnlocked, shopOffer } from '../core/progression';
-import { CombatLayout, combatLayout, containsCapsule, containsControl, killFillRange, lobbyLayout } from '../core/controls';
+import { PermanentItem, SHOP_ITEMS, ShopItemId, refreshPrice, permanentOffer, playerRatio, newRun, chapterUnlocked, shopOffer } from '../core/progression';
+import { CombatLayout, ControlRect, combatLayout, containsControl, killFillRange, lobbyLayout } from '../core/controls';
 import { Game, Point, VIEW_CENTER } from '../core/simulation';
 import { BuildItem, BuildSlot, CHARM_IDS, CHARMS, CharmId, EQUIPMENT_IDS, EQUIPMENT, EquipmentId, TALENT_IDS, TALENTS, TalentId, TALENT_RESET_COST, availableTalents, canEquip, canLearnTalent } from '../core/builds';
 import { CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem } from './buildPresentation';
 
 const P = { bg: '#08101D', panel: '#122237', raised: '#22364D', line: '#52677D', text: '#F9ECD7', muted: '#ADBFD1', gold: '#F1C98A', cyan: '#8ACFD3' };
 const HEX: Record<DamageColor, string> = { r: '#EF5261', g: '#47D99C', b: '#528FFF', k: '#DDE5F2' };
+const SHOP_TINT: Record<DamageColor, string> = { r: '#FF3B5C', g: '#36E7AC', b: '#3B82F6', k: '#8B5CF6' };
+const SHOP_CYAN = '#61F0EF';
+const SHOP_GOLD = '#FFD476';
 const PRISM_GATE = { width: 1280, height: 860 };
 // Inner gold rim measured in the recentered lobby-gate.jpg; the result art is unchanged.
 const GOLD_RIM = { u: 632 / 1264, v: 572 / 848, width: 234 / 1264, height: 94 / 848 };
 const CYAN_RIM = { u: 159.5 / 325, v: 104 / 205, width: 261 / 325, height: 140 / 205 };
+const ATTACK_ART = {
+  autoOrbit: 'attack-orbit-auto', manualOrbit: 'attack-orbit-manual',
+  goldFrame: 'attack-base-gold', manualFrame: 'attack-base-manual', shard: 'attack-shard',
+};
+const ATTACK_CYAN = '#2EE6D6', ATTACK_ORANGE = '#FF6B2B';
+type Currency = 'coin' | 'point';
+type VolumeChannel = 'music' | 'effects';
+const SETTINGS_CYAN = '#63F5F1', SETTINGS_GOLD = '#FFD477';
+const VOLUME_TRACK = { left: 406, right: 917, music: 497, effects: 416 };
+const VOLUME_CHANNELS = ['music', 'effects'] as const;
 const RING_PERSPECTIVE = .45;
 const RING_OPACITY = 155;
 const color = (hex: string, alpha = 255): Color => {
@@ -24,13 +37,13 @@ const ratioColor = (ratio: RGB, alpha = 255): Color => {
   const rgb = displayColor(ratio); return new Color(rgb[0], rgb[1], rgb[2], alpha);
 };
 export interface Actions {
-  settings(change: Partial<Preferences>): void; previewSound(): void;
+  settings(change: Partial<Preferences>, persist?: boolean): void; previewSound(): void;
   start(): void; openShop(): void; closeShop(): void; refreshShop(): void; rebirth(): void; home(): void; abandon(): void; pause(): void; resume(): void;
   skill(key: SkillKey): void; buy(slot: number): void; upgrade(item: PermanentItem): void;
   chapter(key: ChapterId): void; mainColor(key: ColorKey): void; recover(): void; retrySave(): void;
-  equip(item: BuildItem): void; talent(id: TalentId): void; resetTalents(): void; toggleAttack(): void;
+  equip(item: BuildItem): void; talent(id: TalentId): void; resetTalents(): void;
 }
-interface HitBox { x: number; y: number; w: number; h: number; shape?: 'circle' | 'capsule'; enabled: boolean; action: () => void }
+interface HitBox { x: number; y: number; w: number; h: number; shape?: 'circle'; enabled: boolean; action: () => void }
 export interface JoystickState { origin: Point; current: Point; active: boolean }
 export interface StorageState { text: string; writable: boolean; canRecover: boolean; failed: boolean }
 
@@ -48,6 +61,8 @@ export class GameView {
   private pedestalMotion: Tween<{ phase: number }> | null = null;
   private readonly iconLayer: Node;
   private readonly textLayer: Node;
+  private readonly attackButton: Node;
+  private readonly attackLayers: Sprite[];
   private rightMargin = 34;
   private combatControls = combatLayout();
   private readonly killProgress: Sprite;
@@ -66,6 +81,7 @@ export class GameView {
   private buildTab: 'equipment' | 'charm' | 'talent' = 'equipment';
   private loadoutSlot: BuildSlot = 0;
   private settingsOpen = false;
+  private readonly lastAudibleVolume = { music: 1, effects: 1 };
   private tutorial = false;
   private tutorialPage = 0;
   private help = false;
@@ -121,8 +137,15 @@ export class GameView {
       else if (name === 'lobby-scan') this.scan.spriteFrame = frame;
       this.assetsReady();
     });
-    const icons = ['r','g','b','k','coin','point','bomb','pulse','core','attack',
-      'system-frame','system-settings','system-help',...EQUIPMENT_IDS.map(id=>`build-${id}`),...CHARM_IDS.map(id=>`build-${id}`)];
+    this.attackButton = new Node('Btn_Attack'); this.attackButton.layer = Layers.Enum.UI_2D;
+    this.iconLayer.addChild(this.attackButton); this.attackButton.active = false;
+    this.attackLayers = ['Ring_AutoAura','Ring_ManualAim','Bg_BaseFrame','Icon_Shard'].map(name => {
+      const node = new Node(name); node.layer = Layers.Enum.UI_2D; this.attackButton.addChild(node);
+      const sprite = node.addComponent(Sprite); sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+      return sprite;
+    });
+    const icons = ['r','g','b','k','coin','point','coin-small','point-small','coin-badge','point-badge','bomb','pulse','core', ...Object.values(ATTACK_ART),
+      'system-frame','system-settings','system-help','combat-shop','combat-pause','combat-shop-ready',...EQUIPMENT_IDS.map(id=>`build-${id}`),...CHARM_IDS.map(id=>`build-${id}`)];
     for (const name of icons) resources.load(`art/icons/${name}/texture`, Texture2D, (error, texture) => {
       if (error || this.destroyed) return;
       const frame = new SpriteFrame(); frame.texture = texture; this.frames.set(name, frame);
@@ -141,13 +164,32 @@ export class GameView {
   }
   private boxContains(point: Point, b: HitBox): boolean {
     if (b.shape === 'circle') return containsControl(point,{x:b.x+b.w/2,y:b.y+b.h/2,radius:b.w/2});
-    if (b.shape === 'capsule') return containsCapsule(point,{x:b.x,y:b.y,width:b.w,height:b.h});
     return point.x>=b.x && point.x<=b.x+b.w && point.y>=b.y && point.y<=b.y+b.h;
   }
   hitTest(point: Point): boolean { return this.boxes.some(b => this.boxContains(point,b)); }
+  get showingSettings(): boolean { return this.settingsOpen; }
   get blocking(): boolean { return this.chapterOpen || this.growthOpen || this.colorOpen || this.buildOpen || this.help || this.confirmAbandon || this.confirmRebirth || this.confirmReset || this.confirmRecover || this.settingsOpen || this.tutorial; }
   dismiss(): void { this.chapterOpen = this.growthOpen = this.colorOpen = this.buildOpen = this.help = this.confirmAbandon = this.confirmRebirth = this.confirmReset = this.confirmRecover = this.settingsOpen = false; if (this.tutorial) this.finishTutorial(); }
   private finishTutorial(): void { this.tutorial = false; this.actions.settings({ tutorialSeen: true }); }
+  volumeControlAt(point: Point): VolumeChannel | null {
+    if (!this.settingsOpen || point.x < VOLUME_TRACK.left - 14 || point.x > VOLUME_TRACK.right + 14) return null;
+    return VOLUME_CHANNELS.find(key => Math.abs(point.y - VOLUME_TRACK[key]) <= 23) ?? null;
+  }
+  dragVolume(key: VolumeChannel, x: number): void {
+    if (!this.settingsOpen) return;
+    const fraction = (x - VOLUME_TRACK.left) / (VOLUME_TRACK.right - VOLUME_TRACK.left);
+    const value = Math.round(Math.max(0, Math.min(1, fraction)) * 100) / 100;
+    this.setVolume(key, value, false);
+  }
+  private setVolume(key: VolumeChannel, value: number, persist = true): void {
+    if (value > 0) this.lastAudibleVolume[key] = value;
+    if (this.preferences[key] !== value) this.actions.settings({ [key]: value }, persist);
+  }
+  private toggleVolume(key: VolumeChannel): void {
+    const current = this.preferences[key];
+    if (current > 0) this.lastAudibleVolume[key] = current;
+    this.setVolume(key, current > 0 ? 0 : this.lastAudibleVolume[key]);
+  }
   private sideSpace = 0;
   render(game: Game, joystick: JoystickState, storage: StorageState, rightSafeMargin: number, time: number, sideSpace = 0, audioStatus = '', controls: CombatLayout = combatLayout()): void {
     this.combatControls = controls;
@@ -159,11 +201,15 @@ export class GameView {
     this.background.spriteFrame = backdrop;
     this.used = 0; this.iconUsed = 0; this.boxes = []; this.graphics.clear();
     this.killProgress.node.active = false;
+    if (game.phase !== 'battle' || this.blocking) this.attackButton.active = false;
     this.showPedestal(game.phase === 'lobby' && this.background.node.active);
     if (lobby) this.lobby(game,time);
-    else if (game.phase === 'shop' || game.phase === 'paused') {
-      this.battleWorld(game,time,joystick); this.hud(game); this.battleSkills(game,time);
-      if (game.phase === 'shop') this.shop(game); else this.paused(game);
+    else if (game.phase === 'shop') {
+      // Keep the 3D battlefield behind the modal, without HUD sprites or combat labels above it.
+      if (!this.confirmRebirth && !this.confirmRecover) this.shop(game);
+    }
+    else if (game.phase === 'paused') {
+      this.battleWorld(game,time,joystick); this.hud(game); this.battleSkills(game,time); this.paused(game);
     }
     else if (game.phase === 'dead' || game.phase === 'victory') this.result(game);
     else {
@@ -245,7 +291,7 @@ export class GameView {
 
     this.panel(rightX,223,width,246,P.cyan);
     this.text('觉醒与构筑',rightX+16,443,22,P.gold,width-136,true);
-    this.chip(right-116,429,100,28,`${game.profile.points} 点`,P.gold);
+    this.currencyBadge('point',right-124,443,108,`${game.profile.points} 点`,17);
     this.button(rightX+14,370,width-28,46,'永久成长  ›',()=>{this.growthOpen=true;},P.gold);
     this.button(rightX+14,311,width-28,46,'装备 / 符咒 / 天赋  ›',()=>{this.buildOpen=true;},P.cyan,true,false,18);
     this.ratioBar(game.ratio,rightX+18,269,width-36,true);
@@ -264,7 +310,7 @@ export class GameView {
     this.panel(464, 62, 768, 554, P.gold);
     this.icon('point', 501, 583, 34);
     this.text('晶 核 觉 醒', 530, 583, 28, P.text, 330, true);
-    this.chip(1007, 563, 197, 40, `${game.profile.points}  永久点`, P.gold);
+    this.currencyBadge('point',1044,583,160,`${game.profile.points} 永久点`);
     this.tabs(486, 516, 720, this.upgradeTab, tab => { this.upgradeTab = tab; });
     if (this.upgradeTab === 'attribute') {
       for (let i = 0; i < 3; i++) {
@@ -511,13 +557,18 @@ export class GameView {
     this.softGlow(tipX,trackY+4,10,'#50F2EA',38);
     this.polygon(tipX,trackY+4,5,4,'#82FFF1',0);
     this.text(`${game.run.waveKills} / ${game.killQuota} 击杀`,w.x+24,w.y+20,18,'#ACCAD5',w.width-48,false,'center',28);
-    const shop=layout.shop,pause=layout.pause;
-    this.bevel(shop.x-12,shop.y-10,pause.x+pause.width-shop.x+24,shop.height+24,color('#081723',210),undefined,15);
-    this.line(shop.x,shop.y+shop.height+8,pause.x+pause.width,shop.y+shop.height+8,color('#38576A',90),1);
-    this.button(shop.x,shop.y,shop.width,shop.height,'随机商店',this.actions.openShop,P.gold,true,false,26);
-    this.button(pause.x,pause.y,pause.width,pause.height,'暂停',this.actions.pause,P.line,true,false,26);
-    this.chip(34+sx,523+sy,164,40,`${game.run.money} 金币`,P.gold);
-    this.text(`${game.profile.points} 永久点`,215+sx,543+sy,16,P.muted,165);
+    const ready = game.run.stock?.cards.some(id => {
+      if (!id) return false;
+      const offer = shopOffer(game.run, SHOP_ITEMS[id], game.profile);
+      return !offer.capped && game.run.money >= offer.price;
+    });
+    const shopIcon = ready && this.frames.has('combat-shop-ready') ? 'combat-shop-ready' : 'combat-shop';
+    this.combatMenuButton(layout.shop,shopIcon,'商店',this.actions.openShop);
+    this.combatMenuButton(layout.pause,'combat-pause','暂停',this.actions.pause);
+    const currencyY = 527 + sy;
+    this.currencyBadge('coin',34+sx,currencyY,150,`${game.run.money} 金币`);
+    this.icon('point-small',204+sx,currencyY,25);
+    this.text(`${game.profile.points} 永久点`,222+sx,currencyY,16,P.muted,165);
     const wave=waveConfig(game.run.wave,game.run.chapter);
     this.text(`阶段 ${wave.stage} · ${wave.title}`,370,layout.bottom+26,17,P.muted,540,false,'center');
   }
@@ -532,6 +583,7 @@ export class GameView {
     this.battle(shown, joystick, time);
   }
   private battle(game: Game, joystick: JoystickState, time: number): void {
+    if (game.phase === 'battle' && !this.blocking) this.drawAttackGuide(game);
     if (this.preferences.range === 'always' || (this.preferences.range === 'auto' && game.waveSeconds < 4)) {
       // The fixed combat viewport clips the world overlay under the HUD.
       const g = this.graphics; g.strokeColor = color(P.cyan, 85); g.lineWidth = 2;
@@ -638,36 +690,75 @@ export class GameView {
     const len = Math.hypot(dx, dy), factor = len > 40*s ? 40*s / len : 1;
     this.polygon(origin.x + dx * factor, origin.y + dy * factor, 26*s, 6, color('#BFE8DF', 210), Math.PI/6, P.cyan);
     this.text('拖动移动', origin.x - 65*s, origin.y - 84*s, 16*s, P.muted, 130*s, false, 'center',30*s);
-    if (game.run.wave === 1 && game.waveSeconds < 6) this.text('左侧走位 · 右下大按钮普攻 · 上方切换攻击模式',355,285,18,P.cyan,600,false,'center');
+    if (game.run.wave === 1 && game.waveSeconds < 6) this.text('左侧走位 · 按住右下普攻可拖动瞄准',355,285,18,P.cyan,600,false,'center');
     if (game.waveSeconds < 4 && game.lastMilestones.length > 0) {
       this.text(game.lastMilestones.join(' · '), 260, 510, 18, P.gold, 760, true, 'center');
     }
+  }
+  private drawAttackGuide(game: Game): void {
+    const { x, y, attackRange } = game.player;
+    const angle = game.manualAimAngle;
+    if (angle !== null) {
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const endX = x + dx * attackRange, endY = y + dy * attackRange;
+      if (!this.preferences.lowEffects) this.line(x + dx * 29, y + dy * 29, endX, endY, color(ATTACK_ORANGE, 48), 7);
+      this.line(x + dx * 29, y + dy * 29, endX, endY, color(ATTACK_ORANGE, 190), 2);
+      this.circle(endX, endY, 4, ATTACK_ORANGE, false, 1.5);
+    } else if (game.autoAttack) {
+      const target = game.basicAttackTarget;
+      if (!target) return;
+      const dx = target.x - x, dy = target.y - y, distance = Math.hypot(dx, dy);
+      const end = distance - target.radius;
+      for (let from = 29; from < end; from += 15) {
+        const to = Math.min(from + 8, end);
+        this.line(x + dx * from / distance, y + dy * from / distance,
+          x + dx * to / distance, y + dy * to / distance, color(ATTACK_CYAN, 165), 2);
+      }
+    }
+  }
+  private drawAttackButton(game: Game, time: number): void {
+    if (game.phase !== 'battle' || this.blocking) return;
+    const { attack: a } = this.combatControls;
+    const angle = game.manualAimAngle;
+    const held = angle !== null;
+    const auto = game.autoAttack && !held;
+    const frame = this.frames.get(held ? ATTACK_ART.manualFrame : ATTACK_ART.goldFrame);
+    const shard = this.frames.get(ATTACK_ART.shard);
+    if (!frame || !shard) {
+      this.attackButton.active = false;
+      const tint = held ? ATTACK_ORANGE : '#F5C242';
+      this.circle(a.x,a.y,a.radius,color('#0A1726',230),true);
+      this.circle(a.x,a.y,a.radius,tint,false,2);
+      if (auto || held) this.circle(a.x,a.y,a.radius*1.25,auto ? ATTACK_CYAN : tint,false,2);
+      this.polygon(a.x,a.y,a.radius*.33,4,'#FFF0CF',0);
+      return;
+    }
+    this.attackButton.active = true;
+    this.attackButton.setPosition(a.x,a.y,0);
+    const apply = (sprite: Sprite, art: SpriteFrame | undefined, size: number, rotation = 0) => {
+      sprite.node.active = !!art;
+      if (!art) return;
+      sprite.spriteFrame = art;
+      sprite.node.getComponent(UITransform)!.setContentSize(size,size);
+      sprite.node.angle = rotation;
+    };
+    // Register all crops to the same source scale (230 px visible base diameter).
+    const unit = 2 * a.radius / 230;
+    apply(this.attackLayers[0],auto ? this.frames.get(ATTACK_ART.autoOrbit) : undefined,336*unit,
+      this.preferences.lowEffects ? 0 : (time*18)%360);
+    apply(this.attackLayers[1],held ? this.frames.get(ATTACK_ART.manualOrbit) : undefined,336*unit,
+      held ? angle*180/Math.PI - 45 : 0);
+    apply(this.attackLayers[2],frame,256*unit);
+    apply(this.attackLayers[3],shard,128*unit);
+    this.attackLayers[3].color = color(held ? '#FFD2AC' : '#FFFFFF');
   }
   private battleSkills(game: Game, time: number): void {
     const layout=this.combatControls,a=layout.attack,s=layout.scale;
     this.skillButton(game,'bomb',layout.bomb.x,layout.bomb.y,HEX.r,'1',time,layout.bomb.radius);
     this.skillButton(game,'pulse',layout.pulse.x,layout.pulse.y,'#53E6E0','2',time,layout.pulse.radius);
-    this.softGlow(a.x,a.y,a.radius+22*s,'#F2C967',95);
-    this.circle(a.x,a.y-4*s,a.radius+3*s,color('#020B14',220),true);
-    this.discGradient(a.x,a.y,a.radius,'#FBE5A2','#A77B38');
-    this.circle(a.x,a.y,a.radius-5*s,'#55462F',true);
-    this.discGradient(a.x,a.y,a.radius-8*s,'#263441','#0A1726');
-    this.circle(a.x,a.y,a.radius-10*s,color('#C3AA6A',170),false,1.2*s);
-    this.arcStroke(a.x,a.y,a.radius-2*s,0.3,2.65,'#FFF0B5',2*s);
-    this.icon('attack',a.x,a.y+13*s,76*s);
-    this.text('普攻',a.x-49*s,a.y-31*s,23*s,'#FFF0CF',98*s,true,'center',38*s);
-    const m=layout.mode,tint=game.autoAttack?'#53F4EB':'#FFC064';
-    const cy=m.y+m.height/2;
-    for(let i=5;i>=1;i--)this.roundBox(m.x-i*2*s,m.y-i*2*s,m.width+i*4*s,m.height+i*4*s,m.height/2+i*2*s,color(tint,3),undefined);
-    this.roundBox(m.x,m.y,m.width,m.height,m.height/2,color('#102C38',225),tint,1.5*s);
-    this.roundBox(m.x+3*s,m.y+3*s,m.width-6*s,m.height-6*s,m.height/2-3*s,color(tint,12),undefined);
-    const knobX=game.autoAttack?m.x+m.width-26*s:m.x+26*s;
-    this.softGlow(knobX,cy,24*s,tint,70);
-    this.circle(knobX,cy,17*s,color(tint,210),true);this.circle(knobX-3*s,cy+4*s,10*s,color('#D1FFF1',40),true);
-    this.text(game.autoAttack?'自动开火':'手动瞄准',m.x+(game.autoAttack?10:48)*s,cy,19*s,tint,90*s,false,'center',38*s);
-    this.boxes.push({x:m.x,y:m.y,w:m.width,h:m.height,shape:'capsule',enabled:game.phase==='battle',action:this.actions.toggleAttack});
+    this.drawAttackButton(game,time);
     if(this.skillHint && time<this.skillHint.until && game.phase==='battle'){
-      const hintY=Math.max(m.y+m.height+14,layout.bomb.y+layout.bomb.radius+14);
+      const hintY=layout.bomb.y+layout.bomb.radius+14;
       this.bevel(a.x-260*s,hintY,334*s,36*s,color('#0A1928',235),'#486474',8);
       this.text(`${SKILLS[this.skillHint.key].name}未解锁 · 请在随机商店购买`,a.x-254*s,hintY+18*s,16*s,P.text,322*s,false,'center',28*s);
     }
@@ -702,32 +793,175 @@ export class GameView {
     this.circle(x,y-1,1.2,'#23384A',true);this.line(x,y-1,x,y-3,'#23384A',1.2);
   }
   private shop(game: Game): void {
-    this.overlay();
-    this.panel(138, 145, 1004, 462, P.cyan);
-    this.text('局内商店 · 随机补给', 174, 564, 30, P.text, 530, true);
-    this.text(`第 ${game.run.wave}/${game.chapter.waves} 波 · ${game.run.money} 金币`, 715, 564, 21, P.gold, 380, false, 'right');
-    if (game.run.stock) {
-      game.run.stock.cards.forEach((id, i) => {
-        const x = 174 + i * 310, y = 274;
-        if (!id) { this.card(x,y,292,224,P.line);this.text('✓',x+20,y+150,36,P.muted,250,true,'center');this.text('本波已购买',x+20,y+98,23,P.muted,250,true,'center');this.text('刷新后可更换货架',x+20,y+57,16,P.muted,250,false,'center');return; }
-        const item = SHOP_ITEMS[id], offer = shopOffer(game.run, item, game.profile);
-        const tint = item.kind === 'skill' ? HEX[item.skill === 'bomb' ? 'r' : 'g'] : HEX[item.color];
-        const title = item.kind === 'attribute' ? `${COLOR_NAMES[item.color]}色属性` : item.kind === 'resistance' ? `${COLOR_NAMES[item.color]}色抗性` : `${SKILLS[item.skill].name} · 核心技能`;
-        const level = item.kind === 'attribute' ? game.run.attributes[item.color] : item.kind === 'resistance' ? game.run.resistanceLevels[item.color] : game.run.skills[item.skill];
-        this.card(x,y,292,224,tint);
-        this.icon(item.kind==='skill'?item.skill:item.color,x+40,y+181,42);
-        this.text(title,x+72,y+181,22,tint,200,true);
-        this.text(`本局 Lv.${level}  →  Lv.${level + 1}`, x + 20, y + 128, 19, P.text, 250);
-        this.text(item.kind === 'skill' ? '永久强化仅在当局抽到后生效' : item.kind === 'attribute' ? '伤害 +3% · 改变三色占比' : '抗性 +25 · 减少对应颜色伤害', x + 20, y + 93, 16, P.muted, 250);
-        this.button(x + 16, y + 17, 260, 48, offer.capped ? '已满级' : game.run.money<offer.price?`金币不足 / 需 ${offer.price}`:`购买 / ${offer.price} 金币`, () => this.actions.buy(i), tint, !offer.capped && game.run.money >= offer.price);
-      });
-    }
+    this.overlay(154);
+    this.shopFrame();
+    this.shopCrate(234,610);
+    this.text('局内商店 · 随机补给',282,612,35,'#AEFCF7',465,true);
+    this.currencyBadge('coin',778,612,146,`${game.run.money} 金币`,19);
+    this.bevel(936,590,146,44,'#0B2534','#4CA5B4',11);
+    this.text(`第 ${game.run.wave} / ${game.chapter.waves} 波`,944,612,20,'#B1ECFA',130,true,'center');
+    this.line(217,568,1082,568,color(SHOP_CYAN,64),1);
+
     const stock = game.run.stock;
-    const price = stock ? refreshPrice(stock) : 0;
-    this.text('每波更换商品。本波再次打开时保留当前货架。', 175, 244, 17, P.muted, 700);
-    this.button(174, 170, 290, 49, `刷新商品 / ${price} 金币`, this.actions.refreshShop, P.gold, game.canRefreshShop);
-    this.button(478, 170, 290, 49, '继续战斗', this.actions.closeShop, P.gold, true, true);
-    this.button(782, 170, 324, 49, game.canRebirth ? `转生 +${game.run.completed} 点` : '完成 5 波可转生', () => { this.confirmRebirth = true; }, P.line, game.canRebirth);
+    stock?.cards.forEach((id, slot) => this.shopCard(game,id,slot));
+    this.text('每波更换商品。本波再次打开时保留当前货架。',220,169,17,P.muted,840,false,'center');
+
+    const refresh = game.canRefreshShop;
+    this.shopButton(220,85,264,56,'utility',refresh,this.actions.refreshShop);
+    const refreshTint = refresh ? '#B2F0F1' : '#859AAE';
+    this.shopRefreshGlyph(259,113,refreshTint);
+    this.text('刷新',280,113,21,refreshTint,60,true,'center');
+    if (stock) {
+      const price = refreshPrice(stock);
+      this.icon('coin-small',390,113,24,refresh?255:125);
+      this.text(`${price}`,408,113,22,refresh?SHOP_GOLD:refreshTint,44,true,'left');
+      if (game.run.money < price) this.text('金币不足',220,70,13,refreshTint,264,false,'center');
+    }
+
+    this.shopButton(505,81,270,64,'primary',true,this.actions.closeShop);
+    this.text('继续战斗',515,113,30,'#332312',250,true,'center');
+    this.shopButton(796,85,264,56,'utility',game.canRebirth,() => { this.confirmRebirth = true; });
+    if (!game.canRebirth) {
+      this.lockBadge(829,113);
+      this.text(`第 ${RULES.rebirthWave} 波解锁转生`,846,113,19,'#A8B7C7',192,true,'center');
+    } else {
+      this.icon('point-small',829,113,26);
+      this.text(`转生 +${game.run.completed} 点`,846,113,21,SHOP_GOLD,192,true,'center');
+    }
+  }
+  private shopFrame(): void {
+    const x=153, y=43, w=974, h=634;
+    this.bevel(x-4,y-4,w+8,h+8,color('#22A6C4',38),undefined,32);
+    this.bevel(x,y,w,h,color('#0A1828',237),'#459AAE',29);
+    this.bevel(x+7,y+7,w-14,h-14,color('#192D43',90),'#284B60',24);
+    this.bevel(x+21,y+h-102,w-42,81,color('#1C3952',95),undefined,14);
+    this.bevel(x+22,y+17,w-44,90,color('#0B1625',130),undefined,13);
+    for (const side of [-1,1]) for (const vertical of [-1,1]) {
+      const edge = side < 0 ? x : x+w, tip = vertical < 0 ? y : y+h;
+      const g = this.graphics;
+      for (const [width,alpha] of [[8,35],[2.6,255]]) {
+        g.moveTo(edge,tip-vertical*76);
+        g.lineTo(edge,tip-vertical*29);
+        g.lineTo(edge-side*29,tip);
+        g.lineTo(edge-side*86,tip);
+        g.strokeColor=color(SHOP_GOLD,alpha); g.lineWidth=width; g.stroke();
+      }
+      this.line(edge-side*96,tip,edge-side*195,tip,color(SHOP_CYAN,175),1.5);
+      this.line(edge,tip-vertical*86,edge,tip-vertical*168,color(SHOP_CYAN,148),1.5);
+      this.polygon(edge-side*99,tip-vertical*7,3,4,SHOP_GOLD);
+    }
+    this.line(540,y+h-7,740,y+h-7,color(SHOP_CYAN,190),2);
+    this.polygon(640,y+h-7,5,4,SHOP_GOLD);
+  }
+  private shopCrate(x: number, y: number): void {
+    this.softGlow(x,y,39,SHOP_GOLD,110);
+    this.bevel(x-24,y-22,48,35,'#433322',SHOP_GOLD,7);
+    this.bevel(x-27,y+4,54,14,'#835C30','#FFE2A1',5);
+    this.line(x-17,y+3,x-17,y-17,'#BE8C50',2);
+    this.line(x+16,y+3,x+16,y-17,'#BE8C50',2);
+    this.bevel(x-10,y-12,20,13,'#2D7F89',SHOP_CYAN,3);
+    this.polygon(x,y-5,3,4,'#D5FFFB');
+    this.bevel(x+13,y+9,25,25,'#193A4B','#D9FDF8',5);
+    for (const offset of [-6,0,6]) this.circle(x+25+offset,y+21+offset,2,'#FFDE98',true);
+  }
+  private shopCard(game: Game, id: ShopItemId | null, slot: number): void {
+    const x=220+slot*287, y=192, w=266, h=340, cx=x+w/2;
+    const item = id ? SHOP_ITEMS[id] : null;
+    const key = item?.kind === 'skill' ? item.skill : item?.color;
+    const tint = item ? SHOP_TINT[item.kind === 'skill' ? (item.skill === 'bomb' ? 'r' : 'g') : item.color] : '#5D748D';
+    this.bevel(x-3,y-3,w+6,h+6,color(tint,item?47:20),undefined,19);
+    this.bevel(x,y,w,h,'#0D1A2B',tint,16);
+    this.bevel(x+6,y+6,w-12,h-12,color(tint,item?23:9),undefined,12);
+    this.softGlow(cx,452,103,tint,item?103:32);
+    this.line(x+23,y+h,x+73,y+h,tint,2.4);
+    this.line(x+w-73,y+h,x+w-23,y+h,tint,2.4);
+    this.line(x+24,y+6,x+63,y+6,color(tint,170),1.7);
+    this.line(x+w-63,y+6,x+w-24,y+6,color(tint,170),1.7);
+    this.shopSocket(cx,441,tint,item !== null);
+
+    if (!item) {
+      this.line(cx-15,442,cx-4,431,'#7991A5',3);
+      this.line(cx-4,431,cx+16,451,'#7991A5',3);
+      this.text('本波已购买',x+13,353,25,'#BCCBDA',w-26,true,'center');
+      this.text('刷新后可更换货架',x+12,281,16,'#8D9FAF',w-24,false,'center');
+      this.shopButton(x+13,y+19,w-26,47,'purchase',false);
+      this.text('已购买',x+13,y+42,19,'#8397A9',w-26,true,'center');
+      return;
+    }
+
+    if (key && this.frames.has(key)) this.icon(key,cx,441,85);
+    else this.polygon(cx,441,25,item.kind === 'resistance' ? 6 : 4,color(tint,108),Math.PI/2,tint);
+    const offer = shopOffer(game.run,item,game.profile);
+    const level = item.kind === 'skill' ? game.run.skills[item.skill]
+      : item.kind === 'attribute' ? game.run.attributes[item.color] : game.run.resistanceLevels[item.color];
+    const title = item.kind === 'skill' ? `${SKILLS[item.skill].name} · 核心技能`
+      : `${COLOR_NAMES[item.color]}色${item.kind === 'attribute' ? '属性' : '抗性'}`;
+    const description = item.kind === 'skill' ? '取得后启用永久技能强化'
+      : item.kind === 'attribute' ? '伤害 +3% · 改变三色占比'
+        : `抗性 +25 · 减少${item.color === 'k' ? '黑化' : `${COLOR_NAMES[item.color]}色`}伤害`;
+    this.text(title,x+12,353,26,'#F3F1F8',w-24,true,'center');
+    this.bevel(cx-84,304,168,29,color(tint,42),tint,10);
+    this.text(offer.capped?`本局 Lv.${level}`:`本局 Lv.${level} → Lv.${level+1}`,cx-80,318.5,16,'#E2E6F4',160,true,'center');
+    this.text(description,x+10,279,17,'#D6E2ED',w-20,false,'center');
+
+    const affordable = game.run.money >= offer.price;
+    const enabled = !offer.capped && affordable;
+    this.shopButton(x+13,y+19,w-26,47,'purchase',enabled,() => this.actions.buy(slot));
+    if (offer.capped) this.text('已满级',x+13,y+42,20,'#A0B4C6',w-26,true,'center');
+    else if (!affordable) {
+      this.icon('coin-small',x+54,y+42,23,128);
+      this.text(`金币不足 / 需 ${offer.price}`,x+71,y+42,17,'#A3B5C6',w-95,true,'left');
+    } else {
+      this.icon('coin-small',cx-24,y+42,30);
+      this.text(`${offer.price}`,cx-6,y+42,24,'#322317',65,true,'left');
+    }
+  }
+  private shopSocket(x: number, y: number, tint: string, active: boolean): void {
+    this.circle(x,y,53,'#0B1526',true);
+    this.circle(x,y,53,color(tint,65),false,5);
+    this.circle(x,y,49,color(tint,190),false,1.3);
+    this.circle(x,y,42,color(tint,82),false,1);
+    for (const start of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
+      const edge = start+.19, end = start+1.24;
+      this.arcStroke(x,y,59,edge,end,color(tint,82),5);
+      this.arcStroke(x,y,59,edge,end,tint,1.7);
+      this.arcStroke(x,y,48,start+.23,start+.63,active?SHOP_CYAN:'#5D748D',2.2);
+      const dx=Math.cos(start), dy=Math.sin(start);
+      this.line(x+dx*56,y+dy*56,x+dx*65,y+dy*65,active?SHOP_CYAN:tint,2);
+    }
+    this.line(x-94,y,x-69,y,color(tint,120),1);
+    this.line(x+69,y,x+94,y,color(tint,120),1);
+    this.polygon(x-96,y,2.5,4,tint);
+    this.polygon(x+96,y,2.5,4,tint);
+  }
+  private shopButton(x: number, y: number, w: number, h: number, kind: 'purchase' | 'primary' | 'utility', enabled: boolean, action?: () => void): void {
+    const gold = enabled && kind !== 'utility';
+    const cut = kind === 'primary' ? 15 : 11;
+    if (gold) this.bevel(x-3,y-3,w+6,h+6,color(SHOP_GOLD,47),undefined,cut+2);
+    this.bevel(x,y,w,h,gold?'#BD823D':enabled?'#17384A':'#132333',gold?'#FFE5A0':enabled?'#538F9D':'#486173',cut);
+    if (gold) {
+      // Draw the amber face as a vertical gradient inside its clipped corners.
+      const top=color('#FFE291'), bottom=color('#B57B36'), g=this.graphics;
+      for (let row=0;row<18;row++) {
+        const lo=3+(h-6)*row/18, hi=3+(h-6)*(row+1)/18, t=(row+.5)/18;
+        const l=Math.max(3,cut+2-lo,cut+2-(h-lo)), u=Math.max(3,cut+2-hi,cut+2-(h-hi));
+        g.moveTo(x+l,y+lo); g.lineTo(x+w-l,y+lo); g.lineTo(x+w-u,y+hi); g.lineTo(x+u,y+hi); g.close();
+        g.fillColor=new Color(bottom.r+(top.r-bottom.r)*t,bottom.g+(top.g-bottom.g)*t,bottom.b+(top.b-bottom.b)*t); g.fill();
+      }
+      this.line(x+17,y+h-3,x+w-17,y+h-3,'#FFF0B8',1.7);
+      for (const side of [-1,1]) {
+        const edge=side<0?x:x+w;
+        this.line(edge,y+cut,edge,y+h-cut,SHOP_CYAN,2);
+        this.line(edge,y+h-cut,edge-side*cut,y+h,SHOP_CYAN,1.8);
+        this.line(edge,y+cut,edge-side*cut,y,SHOP_CYAN,1.8);
+      }
+    } else this.line(x+15,y+h-4,x+w-15,y+h-4,color(SHOP_CYAN,enabled?106:33),1.2);
+    if (action) this.boxes.push({x,y,w,h,action,enabled});
+  }
+  private shopRefreshGlyph(x: number, y: number, tint: string): void {
+    this.arcStroke(x,y,11,.82,Math.PI*2+.28,tint,2.4);
+    this.line(x+11,y+3,x+5,y+2,tint,2);
+    this.line(x+11,y+3,x+13,y-3,tint,2);
   }
   private paused(game: Game): void {
     this.overlay();
@@ -754,25 +988,117 @@ export class GameView {
     this.button(650, 97, 266, 70, '再试一次', this.actions.start, P.line);
   }
   private settingsModal(audioStatus: string): void {
-    this.overlay(); this.panel(250,105,780,530,P.cyan);
-    this.text('声音与显示',290,590,30,P.text,640,true);
-    (['music','effects'] as const).forEach((key,i)=>{
-      const y=505-i*80;
-      this.text(`${key==='music'?'音乐':'音效'}  ${Math.round(this.preferences[key]*100)}%`,290,y,22,P.text,225);
-      [0,0.25,0.5,0.75,1].forEach((value,j)=>this.button(510+j*92,y-22,82,42,value===0?'关闭':`${value*100}%`,()=>this.actions.settings({[key]:value}),P.cyan,true,this.preferences[key]===value));
+    this.overlay(183);
+    this.bevel(140,52,1000,620,color('#378F9B',32),undefined,27);
+    this.bevel(146,58,988,608,color('#102236',244),'#396E85',23);
+    this.bevel(152,64,976,596,color('#112538',55),'#3F6176',19);
+    this.bevel(154,563,972,95,color('#275069',44),undefined,16);
+    for (const side of [-1,1]) for (const vertical of [-1,1]) {
+      const x = 640 + side*494, y = 362 + vertical*304, cut = 23;
+      const g = this.graphics;
+      for (const [width, alpha] of [[8,32],[2.4,235]]) {
+        g.moveTo(x-side*56,y); g.lineTo(x-side*cut,y); g.lineTo(x,y-vertical*cut); g.lineTo(x,y-vertical*56);
+        g.strokeColor = color(SETTINGS_GOLD,alpha); g.lineWidth = width; g.stroke();
+      }
+    }
+    this.line(146,116,146,608,color(SETTINGS_CYAN,164),1.6);
+    this.line(1134,116,1134,608,color(SETTINGS_CYAN,164),1.6);
+    this.line(186,565,1094,565,'#3C6677',1.2);
+    this.line(186,565,390,565,SETTINGS_CYAN,2);
+    this.line(390,565,416,565,SETTINGS_GOLD,2);
+    if (this.frames.has('system-settings')) this.icon('system-settings',216,611,50);
+    else this.text('⚙',194,611,38,SETTINGS_CYAN,44,true,'center');
+    this.text('系统设置 · 声音与显示',252,611,32,SETTINGS_CYAN,730,true);
+    this.settingsAction(1042,587,48,48,'',()=>{this.settingsOpen=false;});
+    this.line(1059,604,1073,618,SETTINGS_CYAN,2.2);
+    this.line(1059,618,1073,604,SETTINGS_CYAN,2.2);
+
+    this.settingsVolume('music','背景音乐');
+    this.settingsVolume('effects','战斗音效');
+    this.settingsAction(1016,394,78,44,'试听',this.actions.previewSound,false,18);
+
+    this.bevel(186,223,440,130,'#0B1B2B','#3A6176',12);
+    this.bevel(646,223,448,130,'#0B1B2B','#3A6176',12);
+    this.text('攻击范围指示',206,324,23,P.text,394,true);
+    this.text('画质与特效',666,324,23,P.text,400,true);
+    this.bevel(204,242,404,48,'#0D2031','#38576B',9);
+    (['auto','always','off'] as const).forEach((range,i)=>{
+      const x=205+i*134, selected=this.preferences.range===range;
+      if(selected){
+        this.bevel(x+1,243,131,46,color(SETTINGS_CYAN,24),SETTINGS_CYAN,8);
+        this.line(x+15,287,x+118,287,SETTINGS_GOLD,2);
+      } else if(i>0 && !(i===1 && this.preferences.range==='auto')) this.line(x-1,252,x-1,280,'#37576C',1);
+      this.text(['开场显示','始终显示','关闭'][i],x,266,19,selected?'#E4FFFA':P.muted,134,selected,'center');
+      this.boxes.push({x,y:242,w:134,h:48,enabled:true,action:()=>this.actions.settings({range})});
     });
-    this.text('攻击范围',290,345,22,P.text,200);
-    (['auto','always','off'] as const).forEach((range,i)=>this.button(510+i*150,325,138,44,['开场显示','始终显示','关闭'][i],()=>this.actions.settings({range}),P.cyan,true,this.preferences.range===range));
-    this.button(290,245,310,48,this.preferences.lowEffects?'低特效：已开启':'低特效：关闭',()=>this.actions.settings({lowEffects:!this.preferences.lowEffects}),P.line);
-    this.button(620,245,350,48,'试听音效',this.actions.previewSound,P.gold);
-    this.text('音频诊断',290,213,16,P.muted,116);
-    if (audioStatus) this.text(audioStatus, 412, 213, 14, audioStatus.startsWith('音频正常') || audioStatus.startsWith('音频已激活') || audioStatus.startsWith('音频资源已就绪') ? P.cyan : P.gold, 558, false, 'left', 24);
-    this.button(290,135,310,50,'重看新手引导',()=>{this.settingsOpen=false;this.tutorialPage=0;this.tutorial=true;},P.line);
-    this.button(620,135,350,50,'返回',()=>{this.settingsOpen=false;},P.gold,true,true);
+    const low=this.preferences.lowEffects;
+    this.text('低特效模式',666,266,20,P.text,272);
+    this.roundBox(950,246,122,40,20,low?'#154045':'#132738',low?SETTINGS_CYAN:'#5A7988',1.5);
+    this.circle(low?1050:972,266,14,low?SETTINGS_CYAN:'#647E8D',true);
+    this.text(low?'开启':'关闭',low?963:991,266,17,low?'#D9FFFB':P.muted,64,true,'center');
+    this.boxes.push({x:664,y:242,w:412,h:48,enabled:true,action:()=>this.actions.settings({lowEffects:!low})});
+
+    this.bevel(186,169,908,34,'#0B1928','#233F53',7);
+    this.text(`音频诊断：${audioStatus || '等待音频状态'}`,202,186,15,'#87A9B9',876,false,'left',30);
+    this.settingsAction(186,86,440,62,'重看新手引导',()=>{this.settingsOpen=false;this.tutorialPage=0;this.tutorial=true;});
+    this.settingsAction(646,86,448,62,'确认并返回',()=>{this.settingsOpen=false;},true,25);
+  }
+  private settingsAction(x:number,y:number,w:number,h:number,title:string,action:()=>void,primary=false,size=23):void {
+    const edge=primary?SETTINGS_GOLD:'#5CBFC8';
+    this.bevel(x-3,y-3,w+6,h+6,color(edge,30),undefined,11);
+    this.bevel(x,y,w,h,primary?'#B6752F':'#132838',edge,10);
+    this.bevel(x+3,y+3,w-6,h-6,primary?'#F0BD67':'#102233',primary?'#EFA654':'#2C5265',8);
+    if(primary){
+      this.bevel(x+5,y+h*.48,w-10,h*.52-5,'#FFD98D',undefined,6);
+      this.line(x+14,y+h-4,x+w-14,y+h-4,'#FFF1C1',2);
+    }
+    if(title)this.text(title,x+8,y+h/2,size,primary?'#38230F':P.text,w-16,true,'center');
+    this.boxes.push({x,y,w,h,enabled:true,action});
+  }
+  private settingsVolume(key:VolumeChannel,title:string):void {
+    const y=VOLUME_TRACK[key], {left,right}=VOLUME_TRACK;
+    const value=this.preferences[key], thumb=left+(right-left)*value;
+    const tint=value>0?SETTINGS_CYAN:'#7E9CA9';
+    this.bevel(186,y-29,908,58,color('#081624',138),'#2B475C',9);
+    this.settingsAction(196,y-22,46,44,'',()=>this.toggleVolume(key));
+    this.settingsVolumeGlyph(key,219,y,tint,value===0);
+    this.text(title,252,y,23,P.text,145,true);
+    this.bevel(left-5,y-9,right-left+10,18,'#081321','#446D7C',5);
+    if(value>0){
+      const a=color('#2CE9E2'), b=color('#FFD16F'), width=thumb-left, steps=Math.max(1,Math.ceil(width/8));
+      this.line(left,y,thumb,y,color(SETTINGS_CYAN,45),13);
+      for(let i=0;i<steps;i++){
+        // Cyan to warm gold across the active fill; fewer segments when nearly muted.
+        const t=i/Math.max(1,steps-1);
+        const mix=(l:number,r:number)=>Math.round(l+(r-l)*t);
+        const x=left+width*i/steps;
+        this.rect(x,y-4,width/steps+.15,8,new Color(mix(a.r,b.r),mix(a.g,b.g),mix(a.b,b.b)));
+      }
+      this.line(left,y+3,thumb,y+3,color('#EBFFEF',160),1);
+    }
+    this.polygon(thumb,y,15,4,color(tint,52),0);
+    this.polygon(thumb,y,10,4,tint,0);
+    this.polygon(thumb,y,6,4,'#FFF5D0',0);
+    this.text(`${Math.round(value*100)}%`,936,y,24,tint,70,true,'center');
+  }
+  private settingsVolumeGlyph(key:VolumeChannel,x:number,y:number,tint:string,muted:boolean):void {
+    if(key==='music'){
+      this.circle(x-6,y-7,4.5,tint,true);
+      this.circle(x+6,y-4,4.5,tint,true);
+      this.line(x-2,y-7,x-2,y+10,tint,2.5);
+      this.line(x+10,y-4,x+10,y+13,tint,2.5);
+      this.line(x-2,y+9,x+10,y+12,tint,3.5);
+    }else{
+      const g=this.graphics;
+      g.moveTo(x-12,y-4); g.lineTo(x-7,y-4); g.lineTo(x,y-10); g.lineTo(x,y+10); g.lineTo(x-7,y+4); g.lineTo(x-12,y+4); g.close();
+      g.fillColor=color(tint); g.fill();
+      if(!muted)for(const r of [7,12]) this.arcStroke(x-1,y,r,-.65,.65,tint,1.8);
+    }
+    if(muted){this.line(x-13,y+13,x+13,y-13,'#112333',5);this.line(x-13,y+13,x+13,y-13,SETTINGS_GOLD,2);}
   }
   private tutorialModal(): void {
     const pages = [
-      ['移动与普攻','左侧拖动摇杆；默认自动接敌与开火，移动优先。\n右下大按钮点按单发、长按连射，共用普攻攻速。\n上方切换自动 / 手动；手动不会自动靠近目标。'],
+      ['移动与普攻','左侧拖动摇杆；默认自动接敌与开火，移动优先。\n右下普攻点按单发，按住可拖动瞄准。\n松手恢复自动索敌。'],
       ['危险与战技','金色方向线表示危险：及时横向离开。\n右上角商店可随时暂停战斗，从随机货架选购，或用金币刷新。\n当局抽到炸弹或波，才能使用右侧技能按钮。'],
       ['成长与检查点','完成击杀配额自动前进，并回复最多 15% 生命。\n第 15 波仅为试炼节点；两章均以 70 波结束远征。\n过 5 波可在暂停页转生；死亡不结算本局点数。'],
     ]; const page=pages[this.tutorialPage];
@@ -804,7 +1130,7 @@ export class GameView {
       this.text(row[0], 270, 505 - i * 56, 21, row[2], 105, true);
       this.text(row[1], 391, 505 - i * 56, 18, P.text, 615);
     });
-    this.text('左摇杆移动 · 右下普攻点按 / 长按 · 自动与手动可切换\n最近目标瞄准辅助，普攻射程 360；蓝色只降低攻速\n桌面：WASD / 方向键移动，空格普攻，1 / 2 技能，Esc 暂停\n连续七十波 · 第 5 波后可在暂停页转生 · 死亡不结本局点数', 270, 259, 17, P.muted, 730, false, 'left', 110);
+    this.text('左摇杆移动 · 右下普攻点按 / 长按 / 拖动瞄准\n松手恢复自动索敌；普攻射程 360，蓝色只降低攻速\n桌面：WASD / 方向键移动，空格普攻，1 / 2 技能，Esc 暂停\n连续七十波 · 第 5 波后可在暂停页转生 · 死亡不结本局点数', 270, 259, 17, P.muted, 730, false, 'left', 110);
     this.button(774, 137, 234, 53, '明白了', () => { this.help = false; }, P.cyan, true, true);
   }
   private abandonModal(): void {
@@ -836,12 +1162,12 @@ export class GameView {
     this.button(378,230,248,56,'取消',()=>{this.confirmRecover=false;},P.line);
     this.button(644,230,258,56,'确认恢复',()=>{this.confirmRecover=false;this.actions.recover();},P.gold,true,true);
   }
-  private overlay(): void {
+  private overlay(alpha=225): void {
     // Graphics share one layer, so hide/reuse all earlier labels when a modal covers it.
     this.used = 0; this.iconUsed = 0;
     this.killProgress.node.active=false;this.skillHint=null;
     const v=this.combatControls.viewport;
-    this.rect(Math.min(-this.sideSpace-30,v.left),Math.min(0,v.bottom),Math.max(1340+this.sideSpace*2,v.right-v.left+60),Math.max(720,v.top)-Math.min(0,v.bottom),color('#04050A',225));
+    this.rect(Math.min(-this.sideSpace-30,v.left),Math.min(0,v.bottom),Math.max(1340+this.sideSpace*2,v.right-v.left+60),Math.max(720,v.top)-Math.min(0,v.bottom),color('#04050A',alpha));
     this.boxes = [];
   }
   private tabs(x: number, y: number, width: number, selected: string, choose: (tab: 'attribute' | 'skill' | 'resistance') => void): void {
@@ -883,6 +1209,14 @@ export class GameView {
     this.icon('system-frame', cx, cy, size);
     this.icon(glyph, cx, cy, size * 0.78);
     this.boxes.push({ x, y, w: size, h: size, enabled: true, action });
+  }
+  private combatMenuButton({x,y,width:w,height:h}: ControlRect, icon:string, label:string, action:()=>void):void {
+    if (!this.frames.has(icon)) {
+      this.button(x,y,w,h,label,action,P.line,true,false,17);
+      return;
+    }
+    this.picture(icon,x+w/2,y+h/2,w,h);
+    this.boxes.push({x,y,w,h,action,enabled:true});
   }
   private expeditionButton(x:number,y:number,w:number,h:number,title:string,time:number):void {
     this.expeditionFrame(x,y,w,h,time);
@@ -1036,6 +1370,19 @@ export class GameView {
     this.line(x+w*.66,y+h-5,x+w-24,y+h-5,tint,2);
     this.polygon(x+w/2,y+h-5,6,4,tint,0);
     for(const dx of [0,w])for(const dy of [0,h])this.polygon(x+dx+(dx? -12:12),y+dy+(dy?-12:12),3,4,P.gold,0);
+  }
+  private currencyBadge(kind: Currency, x: number, y: number, width: number, title: string, fontSize = 19): void {
+    const height = width * 200 / 504;
+    const name = `${kind}-badge`;
+    const tint = kind === 'coin' ? '#FFE19A' : '#BAF7F4';
+    if (this.frames.has(name)) this.picture(name,x+width/2,y,width,height);
+    else {
+      this.bevel(x+3,y-height*.43,width-6,height*.86,'#0D1925',tint,8);
+      const small = `${kind}-small`;
+      this.icon(this.frames.has(small) ? small : kind,x+width*.22,y,height*.8);
+    }
+    // The icon is printed on the left side of the badge. Keep dynamic text in the empty right side.
+    this.text(title,x+width*.37,y,fontSize,tint,width*.56,true,'center',height*.72);
   }
   private chip(x:number,y:number,w:number,h:number,title:string,tint:string):void {
     this.bevel(x,y,w,h,'#081320',P.line,10);this.polygon(x+18,y+h/2,5,4,tint,0);

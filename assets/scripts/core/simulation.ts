@@ -86,6 +86,8 @@ export class Game {
   /** Session-only control preference; never changes save schema or player growth. */
   autoAttack = true;
   private attackHeld = false;
+  private attackTouch = false;
+  private attackDragAngle: number | null = null;
   private attackRequest = 0;
   private sequence = 0;
   private waveSeed: SeededRandom;
@@ -136,7 +138,7 @@ export class Game {
       waveKills: this.run.waveKills, quota: this.killQuota, stock: this.run.stock?.cards,
       points: this.profile.points, hp: this.player.hp, x: this.player.x, y: this.player.y, ratio: this.ratio,
       black: isBlack(this.ratio), enemies: this.enemies.map(e => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, color: e.color, kind: e.kind })),
-      shots: this.projectiles.length, autoAttack: this.autoAttack, attackHeld: this.attackHeld, fired: this.stats.shots,
+      shots: this.projectiles.length, autoAttack: this.autoAttack, attackHeld: this.attackHeld || this.attackTouch, fired: this.stats.shots,
       cooldowns: { ...this.cooldowns }, waveSeconds: this.waveSeconds };
   }
   chooseMainColor(color: ColorKey): boolean {
@@ -311,11 +313,33 @@ export class Game {
     this.autoAttack = enabled;
     this.clearAttackInput();
   }
+  get basicAttackTarget(): Enemy | null {
+    const target = this.nearestEnemy(this.player);
+    return target && distanceSquared(target, this.player) <= this.player.attackRange ** 2 ? target : null;
+  }
+  get manualAimAngle(): number | null {
+    if (!this.attackTouch) return null;
+    if (this.attackDragAngle !== null) return this.attackDragAngle;
+    const target = this.basicAttackTarget;
+    return target && distanceSquared(target, this.player) > 0
+      ? Math.atan2(target.y - this.player.y, target.x - this.player.x)
+      : this.player.facing;
+  }
   setAttackHeld(held: boolean): void { this.attackHeld = held && this.phase === 'battle'; }
+  setAttackTouch(held: boolean, angle: number | null = null): void {
+    this.attackTouch = held && this.phase === 'battle';
+    this.attackDragAngle = this.attackTouch && angle !== null && Number.isFinite(angle) ? angle : null;
+    // A drag replaces the tap queued on touch-down.
+    if (this.attackDragAngle !== null) this.attackRequest = 0;
+  }
   requestAttack(): void {
     if (this.phase === 'battle') this.attackRequest = Math.max(RULES.fixedStep * 2, this.attackClock + RULES.fixedStep * 2);
   }
-  clearAttackInput(): void { this.attackHeld = false; this.attackRequest = 0; }
+  clearAttackInput(): void {
+    this.setAttackTouch(false);
+    this.attackHeld = false;
+    this.attackRequest = 0;
+  }
   setMovement(x: number, y: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y) || this.phase !== 'battle') { this.movement = { x: 0, y: 0 }; return; }
     const length = Math.max(1, Math.hypot(x, y));
@@ -359,20 +383,27 @@ export class Game {
     this.spawnClock -= dt;
     this.spawnIncoming();
     const manualLength = Math.hypot(this.movement.x, this.movement.y);
-    const targetBeforeMove = this.nearestEnemy(this.player);
     let moveX = this.movement.x, moveY = this.movement.y;
-    if (this.autoAttack && manualLength <= 0.05 && targetBeforeMove) {
-      const dx = targetBeforeMove.x - this.player.x, dy = targetBeforeMove.y - this.player.y, distance = Math.hypot(dx,dy) || 1;
-      if (distance > this.player.attackRange) { moveX = dx / distance * 0.8; moveY = dy / distance * 0.8; }
+    if (this.autoAttack && !this.attackTouch && manualLength <= 0.05) {
+      const target = this.nearestEnemy(this.player);
+      if (target) {
+        const dx = target.x - this.player.x, dy = target.y - this.player.y, distance = Math.hypot(dx, dy);
+        if (distance > this.player.attackRange) { moveX = dx / distance * 0.8; moveY = dy / distance * 0.8; }
+      }
     }
     this.player.x += moveX * RULES.playerSpeed * (1 + this.modifiers.moveSpeed) * dt;
     this.player.y += moveY * RULES.playerSpeed * (1 + this.modifiers.moveSpeed) * dt;
     if (Math.hypot(moveX, moveY) > 0.05) this.player.facing = Math.atan2(moveY, moveX);
     for (const key of ['bomb', 'pulse'] as SkillKey[]) this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
     this.attackClock = Math.max(0, this.attackClock - dt);
-    const target = this.nearestEnemy(this.player);
-    const firing = this.autoAttack || this.attackHeld || this.attackRequest > 0;
-    if (firing && this.attackClock <= 0 && target && distanceSquared(target, this.player) <= this.player.attackRange ** 2) {
+    const firing = this.autoAttack || this.attackTouch || this.attackHeld || this.attackRequest > 0;
+    let target: Point | null = null;
+    if (firing && this.attackClock <= 0) {
+      const angle = this.attackDragAngle;
+      target = angle === null ? this.basicAttackTarget
+        : { x: this.player.x + Math.cos(angle), y: this.player.y + Math.sin(angle) };
+    }
+    if (target) {
       this.attackRequest = 0;
       if (distanceSquared(target, this.player) > 0) this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
       this.player.recoil = 0.12;
