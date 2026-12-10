@@ -1,27 +1,29 @@
 # Dependencies
-   node_modules/
+node_modules/
 
-   # Cocos Creator generated files
-   library/
-   temp/
-   build/
-   native/
+# Cocos Creator generated files
+library/
+temp/
+build/
+native/
 
-   # IDE files
-   .idea/
-   .vscode/
-   *.iml
+# IDE files
+.idea/
+.vscode/
+*.iml
 
-   # Local machine configuration
-   config/wechat.local.json
+# Local machine configuration
+config/wechat.local.json
 
-   # Logs and local temporary files
-   *.log
-   .DS_Store
-   Thumbs.db
+# Logs and local temporary files
+*.log
+.DS_Store
+Thumbs.db
 
-   # OhMyGame local workspace
-   .ohmygame/local/
+# OhMyGame local workspace
+.ohmygame/local/
 
-   # If these are only generated design-tool files, they can also be ignored:
-   # .ohmygame/media/generated/
+# If these are only generated design-tool files, they can also be ignored:
+# .ohmygame/media/generated/
+# CloudBase config (contains TOKEN_SECRET)
+cloudbaserc.json

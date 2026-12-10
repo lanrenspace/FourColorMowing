@@ -231,6 +231,14 @@ export class GameView {
     return point.x>=b.x && point.x<=b.x+b.w && point.y>=b.y && point.y<=b.y+b.h;
   }
   hitTest(point: Point): boolean { return this.boxes.some(b => this.boxContains(point,b)); }
+  private pressedPoint: Point | null = null;
+  /** Visual-only press state; click() still fires on release. */
+  press(point: Point): void { this.pressedPoint = { x: point.x, y: point.y }; }
+  release(): void { this.pressedPoint = null; }
+  private isPressed(x: number, y: number, w: number, h: number): boolean {
+    const p = this.pressedPoint;
+    return !!p && !this.popupInputLocked && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+  }
   get showingSettings(): boolean { return this.settingsOpen; }
   get blocking(): boolean { return this.chapterOpen || this.growthOpen || this.colorOpen || this.buildOpen || this.help || this.confirmAbandon || this.confirmRebirth || this.confirmReset || this.confirmRecover || this.settingsOpen || this.tutorial; }
   private get topPopup(): PopupLayer | undefined { return this.popupStack[this.popupStack.length - 1]; }
@@ -283,6 +291,9 @@ export class GameView {
     const backdrop = this.frames.get(lobby ? 'lobby-gate' : 'prism-gate') ?? null;
     this.background.node.active = !!backdrop && (lobby || game.phase === 'dead' || game.phase === 'victory');
     this.background.spriteFrame = backdrop;
+    // Cover the real window width in the lobby; the pedestal is a child, so it scales with the art.
+    const cover = lobby ? Math.max(1, (right - left) / PRISM_GATE.width, (top - bottom) / PRISM_GATE.height) : 1;
+    this.background.node.setScale(cover, cover, 1);
     this.popupStack = [];
     this.goldLabel.node.parent = this.textLayer;
     this.used = 0; this.iconUsed = 0; this.boxes = []; this.baseGraphics.clear();
@@ -364,30 +375,34 @@ export class GameView {
     const viewport = this.combatControls.viewport;
     const { left, right, width, bottom, titleY, settings, help } = lobbyLayout(viewport,this.rightMargin);
     const rightX = right - width;
+    this.lobbyTime = time;
     this.rect(Math.min(-this.sideSpace,viewport.left)-30,Math.min(0,viewport.bottom),Math.max(1340+2*this.sideSpace,viewport.right-viewport.left+60),Math.max(720,viewport.top)-Math.min(0,viewport.bottom),color(P.bg,74));
-    this.picture('title',left+width/2,titleY,width,68);
-    if (!this.frames.has('title')) this.text('四色割草',left,titleY,49,P.text,width,true);
-    this.text('晶核遗迹  /  PRISM EXPEDITION',left+4,titleY-49,17,P.gold,width-8,true);
+    const tY = titleY - 42;
+    this.picture('title',left+width/2,tY,width*1.12,80);
+    if (!this.frames.has('title')) this.text('四色割草',left,tY,56,P.text,width,true);
+    this.text('晶核遗迹  /  PRISM EXPEDITION',left+4,tY-56,18,P.gold,width-8,true);
     this.systemButton('settings',settings.x,settings.y,settings.width,'设置',()=>{this.settingsOpen=true;});
     this.systemButton('help',help.x,help.y,help.width,'帮助',()=>{this.help=true;});
 
     const progress = game.profile.chapters[game.run.chapter];
-    this.panel(left,254,width,156,P.cyan);
-    this.text(`远征档案  /  第 ${game.chapter.number} 章`,left+18,387,16,P.cyan,width-36,true);
-    this.text(game.chapter.name,left+18,346,32,P.text,width-36,true);
-    this.text(`最高 ${progress.highestWave} / ${game.chapter.waves} 波 · 通关 ${progress.clears} 次`,left+18,302,16,P.muted,width-36);
-    this.bar(left+18,274,width-36,5,progress.highestWave/game.chapter.waves,P.cyan);
+    this.panel(left,262,width,140,P.cyan);
+    this.text(`远征档案  /  第 ${game.chapter.number} 章`,left+18,380,16,P.cyan,width-36,true);
+    this.text(game.chapter.name,left+18,343,32,P.text,width-36,true);
+    this.text(`最高 ${progress.highestWave} / ${game.chapter.waves} 波 · 通关 ${progress.clears} 次`,left+18,306,16,P.muted,width-36);
+    const pct = Math.round(100*progress.highestWave/Math.max(1,game.chapter.waves));
+    this.bar(left+18,282,width-36-62,5,progress.highestWave/game.chapter.waves,P.cyan);
+    this.text(`${pct}%`,left+width-74,285,16,P.cyan,56,true,'right');
     const half = (width - 12) / 2;
     this.button(left,187,half,48,'选择章节  ›',()=>{this.chapterOpen=true;},P.line,true,false,17);
     this.button(left+half+12,187,half,48,`${COLOR_NAMES[game.profile.mainColor]}色晶核 ◇`,()=>{this.colorOpen=true;},HEX[game.profile.mainColor],true,false,17);
 
-    this.panel(rightX,223,width,246,P.cyan);
+    this.panel(rightX,200,width,269,P.cyan);
     this.text('觉醒与构筑',rightX+16,443,22,P.gold,width-136,true);
     this.currencyBadge('point',right-124,443,108,`${game.profile.points} 点`,17);
     this.button(rightX+14,370,width-28,46,'永久成长  ›',()=>{this.growthOpen=true;},P.gold);
     this.button(rightX+14,311,width-28,46,'装备 / 符咒 / 天赋  ›',()=>{this.buildOpen=true;},P.cyan,true,false,18);
     this.ratioBar(game.ratio,rightX+18,269,width-36,true);
-    this.text('弹色随加点 · 三色等比变黑',rightX+16,243,15,P.muted,width-32,false,'center');
+    this.text('弹色随加点 · 三色等比变黑',rightX+16,220,15,P.muted,width-32,false,'center');
     this.expeditionButton(rightX,bottom+26,width,72,game.hasCheckpoint?`继续远征 · 第 ${game.run.completed+1} 波`:'开始远征',time);
     this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':'连续波次 · 第 15 波为试炼节点',rightX,bottom,15,P.muted,width,false,'center');
   }
@@ -1319,8 +1334,11 @@ export class GameView {
     let at = x;
     for (const c of COLORS) { if (ratio[c] > 0) this.rect(at, y, width * ratio[c], 5, HEX[c]); at += width * ratio[c]; }
     const black = isBlack(ratio), targets = 1 + projectilePierceCount(ratio);
-    if (black) { this.rect(x + width - 17, y - 25, 18, 15, HEX.k); }
-    this.rect(x + width - 16, y - 24, 16, 13, ratioColor(ratio));
+    // Crystal marker for the current bullet colour (reads as status, not a checkbox).
+    const mx = x + width - 9, my = y - 17;
+    const rc = ratioColor(ratio);
+    this.polygon(mx, my, 11, 4, new Color(rc.r, rc.g, rc.b, 60), 0);
+    this.polygon(mx, my, 7.5, 4, rc, 0, black ? SETTINGS_GOLD : '#E8FFFE');
     const detail = `R${Math.round(ratio.r * 100)}% G${Math.round(ratio.g * 100)}% B${Math.round(ratio.b * 100)}%`;
     this.text(`${detail} · ${black ? '黑化' : '未黑化'} · ${targets}目标`, x, y - 17, compact ? 14 : 16, black ? P.text : P.muted, width - 23);
   }
@@ -1396,6 +1414,12 @@ export class GameView {
     this.bevel(x, y-4, w, h, '#02070C', undefined, Math.min(13,h/4));
     this.bevel(x, y, w, h, enabled ? primary ? '#D4AA62' : selected ? '#244654' : '#162B3C' : '#12202C', enabled ? primary ? '#FFE9AA' : selected ? tint : '#426277' : '#304552', Math.min(13,h/4));
     if(enabled){this.line(x+14,y+h-5,x+w-14,y+h-5,color(primary?'#FFF1C8':tint,primary?210:95),2);}
+    const pressed = enabled && !primary && this.isPressed(x, y, w, h);
+    if (pressed) this.bevel(x, y, w, h, color('#000000', 70), undefined, Math.min(13, h / 4));
+    if (enabled && !primary) {
+      const inset = pressed && !this.preferences.lowEffects ? 3 : 0;
+      this.cornerFrame(x + inset, y + inset, w - 2 * inset, h - 2 * inset, Math.min(13, h / 4), Math.min(20, w / 4), pressed ? '#FFF1C8' : SETTINGS_GOLD, pressed);
+    }
     if(primary){this.bevel(x+5,y+5,w-10,h/2-5,'#BF914E',undefined,5);this.polygon(x+27,y+h/2,8,3,'#45331D',0);this.polygon(x+w-27,y+h/2,8,3,'#45331D',0);}
     this.text(title, x + (primary?38:8), y + h / 2, primary ? 27 : title.includes('\n') ? 18 : fontSize, enabled ? primary ? '#231E16' : selected ? P.text : tint === P.line ? P.text : tint : '#718593', w - (primary?76:16), true, 'center', h - 6);
     this.boxes.push({ x, y, w, h, action, enabled });
@@ -1514,11 +1538,28 @@ export class GameView {
   }
   private panel(x:number,y:number,w:number,h:number,tint:string):void {
     this.bevel(x,y-6,w,h,'#02070D',undefined,20);
-    this.bevel(x,y,w,h,P.panel,P.line,20);
-    this.line(x+24,y+h-5,x+w*.34,y+h-5,tint,2);
-    this.line(x+w*.66,y+h-5,x+w-24,y+h-5,tint,2);
-    this.polygon(x+w/2,y+h-5,6,4,tint,0);
-    for(const dx of [0,w])for(const dy of [0,h])this.polygon(x+dx+(dx? -12:12),y+dy+(dy?-12:12),3,4,P.gold,0);
+    this.bevel(x,y,w,h,P.panel,undefined,20);
+    // Straight edges only between the gold corner arms, so nothing is stroked twice.
+    const arm=Math.min(48,w/2-4,h/2-4);
+    this.line(x+arm,y,x+w-arm,y,P.line,1.2); this.line(x+arm,y+h,x+w-arm,y+h,P.line,1.2);
+    this.line(x,y+arm,x,y+h-arm,P.line,1.2); this.line(x+w,y+arm,x+w,y+h-arm,P.line,1.2);
+    this.line(x+24,y+h-9,x+w*.36,y+h-9,color(tint,170),2);
+    this.line(x+w*.36,y+h-9,x+w*.36+20,y+h-9,SETTINGS_GOLD,2);
+    this.cornerFrame(x,y,w,h,20,48);
+  }
+  private lobbyTime=0;
+  /** Shared settings-style chamfered gold corner brackets with a faint outer glow. */
+  private cornerFrame(x:number,y:number,w:number,h:number,cut=20,arm=48,tint:string=SETTINGS_GOLD,glow=true):void {
+    cut=Math.min(cut,w/3,h/3); arm=Math.max(cut+4,Math.min(arm,w/2-4,h/2-4));
+    const g=this.graphics;
+    const breath=this.preferences.lowEffects?1:.82+.18*Math.sin(this.lobbyTime*2.2+x*.01);
+    for(const side of [-1,1])for(const vertical of [-1,1]){
+      const cx=side<0?x:x+w, cy=vertical<0?y:y+h;
+      for(const [width,alpha] of (glow?[[7,32],[2.2,235]]:[[2,220]])){
+        g.moveTo(cx-side*arm,cy);g.lineTo(cx-side*cut,cy);g.lineTo(cx,cy-vertical*cut);g.lineTo(cx,cy-vertical*arm);
+        g.strokeColor=color(tint,Math.round(alpha*breath));g.lineWidth=width;g.stroke();
+      }
+    }
   }
   private updateDamageText(game: Game): void {
     const hits = game.drainEnemyDamageEvents();

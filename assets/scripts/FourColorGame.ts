@@ -9,6 +9,8 @@ import { ColorKey } from './core/color';
 import { SkillKey } from './core/balance';
 import { BuildItem, TalentId } from './core/builds';
 import { SaveRepository } from './core/save';
+import { CloudSaveSync } from './network/CloudSaveSync';
+import { NetManager } from './network/NetManager';
 import { WeChatPlatform } from './platform/WeChatPlatform';
 import { WorldView3D } from './presentation/WorldView3D';
 import { GameView, JoystickState, StorageState } from './ui/GameView';
@@ -46,6 +48,7 @@ export class FourColorGame extends Component {
   private pendingPreferences = false;
   private unsubscribePlatform = (): void => {};
   private savedRevision = -1;
+  private cloudSync: CloudSaveSync | null = null;
   private elapsed = 0;
   private uiClock = 0;
   private drawnAudioStatus = '';
@@ -82,6 +85,7 @@ export class FourColorGame extends Component {
     this.audio.configure(this.preferences.music, this.preferences.effects);
     this.storage = { text: loaded.message, writable: loaded.writable, canRecover: loaded.backupAvailable, failed: false };
     this.savedRevision = this.model.revision;
+    this.startCloudSync();
     this.setupCanvas();
     this.world = new WorldView3D(this.node);
     this.safeMargin = this.platform.rightSafeMargin();
@@ -229,10 +233,30 @@ export class FourColorGame extends Component {
     if (!this.saves.writable || (!force && (this.storage.failed || this.savedRevision === this.model.revision))) return;
     try {
       this.saves.save(this.model.getSave()); this.savedRevision = this.model.revision;
+      this.cloudSync?.schedule();
       if (this.storage.failed) { this.storage.failed = false; this.storage.text = ''; this.dirty = true; }
     } catch {
       this.storage.failed = true; this.storage.text = '保存失败，进度仅保留在内存。请释放存储空间后重试。'; this.dirty = true;
     }
+  }
+  /** 本地优先：先用本地存档开局，后台登录并与云端合并；网络失败不影响游戏 */
+  private startCloudSync(): void {
+    if (this.previewFixture || !this.platform.isWeChat) return;
+    this.cloudSync = new CloudSaveSync(this.platform, NetManager.ins, {
+      getSave: () => this.model.getSave(),
+      canSync: () => !this.previewFixture && this.saves.writable,
+      applyCloudSave: data => {
+        // 只在大厅且无未完成检查点时替换，避免打断战斗
+        if (!this.saves.writable || this.model.phase !== 'lobby' || this.model.hasCheckpoint) return false;
+        try {
+          this.saves.save(data);
+          this.model = new Game(data);
+          this.savedRevision = this.model.revision; this.clearInput(); this.dirty = true;
+          return true;
+        } catch { return false; }
+      },
+    });
+    this.cloudSync.start().then(r => console.warn('[CloudSave] 同步结果', r)).catch(e => console.warn('[CloudSave] 同步异常', e));
   }
   private recover(): void {
     try {
@@ -277,7 +301,10 @@ export class FourColorGame extends Component {
       }
     } else if (combat && movementArea(point, this.combatControls) && this.touchId === null && !this.renderer.hitTest(point)) {
       this.touchId = id; this.joystick.active = true; this.joystick.origin = joystickOrigin(point, this.combatControls); this.joystick.current = point;
-    } else this.touchButtons.set(id, { ...point, phase: this.model.phase });
+    } else {
+      this.touchButtons.set(id, { ...point, phase: this.model.phase });
+      this.renderer.press(point); this.dirty = true;
+    }
   }
   private onTouchMove(event: EventTouch): void {
     const id = event.getID();
@@ -296,6 +323,9 @@ export class FourColorGame extends Component {
     } else if (id === this.touchId && this.joystick.active) {
       const point = event.getLocation();
       this.joystick.current = this.pointer(point.x, point.y);
+    } else if (this.touchButtons.has(id)) {
+      const p = event.getLocation();
+      this.renderer.press(this.pointer(p.x, p.y)); this.dirty = true;
     }
   }
   private onTouchEnd(event: EventTouch): void {
@@ -313,6 +343,7 @@ export class FourColorGame extends Component {
     if (id === this.attackTouch?.id) { this.attackTouch = null; this.model.setAttackTouch(false); return; }
     if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); return; }
     const start = this.touchButtons.get(id); this.touchButtons.delete(id);
+    if (start) { this.renderer.release(); this.dirty = true; }
     if (!start || start.phase !== this.model.phase) return;
     const p = event.getLocation(), end = this.pointer(p.x, p.y);
     if (Math.hypot(start.x - end.x, start.y - end.y) < 26) {
@@ -325,7 +356,7 @@ export class FourColorGame extends Component {
     const id = event.getID();
     if (id === null) return;
     if (this.volumeTouches.delete(id)) this.flushPreferences();
-    this.touchButtons.delete(id);
+    if (this.touchButtons.delete(id)) { this.renderer.release(); this.dirty = true; }
     if (id === this.attackTouch?.id) { this.attackTouch = null; this.model.clearAttackInput(); }
     if (id === this.touchId) { this.touchId = null; this.joystick.active = false; this.model.setMovement(0, 0); }
   }
@@ -351,7 +382,7 @@ export class FourColorGame extends Component {
     this.model.clearAttackInput();
     this.model.setMovement(0, 0);
   }
-  private onHide(): void { this.clearInput(); this.model.pause(); this.feedback.reset(); this.audio.pauseForBackground(); this.persist(true); this.dirty = true; }
+  private onHide(): void { this.clearInput(); this.model.pause(); this.feedback.reset(); this.audio.pauseForBackground(); this.persist(true); this.cloudSync?.flush(); this.dirty = true; }
   private onShow(): void { this.refreshScreenInfo(); this.clearInput(); this.audio.resumeAfterBackground(); this.dirty = true; }
   private refreshScreenInfo(): void {
     this.safeMargin = this.platform.rightSafeMargin(); this.combatScreen = this.platform.combatScreen();

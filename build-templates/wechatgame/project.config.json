@@ -10,6 +10,7 @@
         "useIsolateContext": true
     },
     "compileType": "game",
+    "cloudfunctionRoot": "cloudfunctions/",
     "libVersion": "widelyUsed",
     "appid": "",
     "projectname": "",
