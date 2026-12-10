@@ -41,6 +41,7 @@ const config = load('config/build-wechat.json');
 assert.equal(config.startScene, sceneMeta.uuid);
 assert.equal(config.scenes[0].uuid, sceneMeta.uuid);
 assert.equal(config.packages.wechatgame.orientation, 'landscape');
+assert.ok(config.includeModules.includes('tween'), '微信构建必须包含 tween 引擎模块');
 assert.equal(load('package.json').creator.version, '3.8.8');
 for (const file of files(path.join(root, 'assets/scripts/core')).filter(f => f.endsWith('.ts'))) {
   const source = fs.readFileSync(file, 'utf8');

@@ -5,7 +5,7 @@
   "platform": "wechatgame",
   "buildPath": "project://build",
   "debug": false,
-  "includeModules": ["base", "gfx-webgl", "3d", "2d", "graphics", "ui", "audio", "legacy-pipeline"],
+  "includeModules": ["base", "gfx-webgl", "3d", "2d", "graphics", "ui", "tween", "audio", "legacy-pipeline"],
   "customPipeline": false,
   "md5Cache": true,
   "mainBundleCompressionType": "subpackage",
