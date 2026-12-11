@@ -100,6 +100,44 @@ let bgName = 'background.png';
 let fitWidth = true;
 let fitHeight = true;
 
+// Splash layout. All sizes derive from the logo, which derives from the short screen side.
+// canvas.width/height are physical pixels (game.ejs multiplies by devicePixelRatio).
+const LOGO_SHORT_SIDE_RATIO = 0.62;      // logo image height vs. short screen side
+const LOGO_MAX_WIDTH_RATIO = 0.82;       // logo never wider than this fraction of canvas width
+const LOGO_CENTER_Y = 0.06;              // NDC offset of logo center, slightly above middle
+const PROGRESS_WIDTH_OF_LOGO = 0.72;     // progress bar width vs. logo width
+const PROGRESS_GAP_OF_LOGO = 0.06;       // gap between logo bottom and bar, vs. logo height
+const PROGRESS_THICKNESS_OF_SHORT = 0.0055; // bar thickness vs. short screen side
+const PROGRESS_MIN_Y = -0.9;             // keep bar above home indicator
+const DEFAULT_LOGO_SIZE = [800, 500];
+
+function computeSplashLayout() {
+    const imgW = (image && image.width) || DEFAULT_LOGO_SIZE[0];
+    const imgH = (image && image.height) || DEFAULT_LOGO_SIZE[1];
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const shortSide = Math.min(cw, ch);
+    let logoH = shortSide * LOGO_SHORT_SIDE_RATIO;
+    let logoW = logoH * imgW / imgH;
+    const maxW = cw * LOGO_MAX_WIDTH_RATIO;
+    if (logoW > maxW) {
+        logoW = maxW;
+        logoH = logoW * imgH / imgW;
+    }
+    // snap to whole physical pixels to keep sampling crisp
+    logoW = Math.round(logoW);
+    logoH = Math.round(logoH);
+    const halfW = logoW / cw; // NDC half extents
+    const halfH = logoH / ch;
+    const centerY = LOGO_CENTER_Y;
+    const thicknessPx = Math.max(2, Math.round(shortSide * PROGRESS_THICKNESS_OF_SHORT));
+    const barHalfH = thicknessPx / ch;
+    const barHalfW = Math.round(logoW * PROGRESS_WIDTH_OF_LOGO) / cw;
+    const gap = halfH * 2 * PROGRESS_GAP_OF_LOGO;
+    const barY = Math.max(centerY - halfH - gap - barHalfH, PROGRESS_MIN_Y);
+    return { halfW, halfH, centerY, barHalfW, barHalfH, barY };
+}
+
 function initShaders(vshader, fshader) {
     return createProgram(vshader, fshader);
 }
@@ -179,30 +217,29 @@ function initBgVertexBuffer() {
 }
 
 function initProgressVertexBuffer() {
-    // the ratio value may be adjusted according to the image pixels
-    const widthRatio = 0.5;
-    const heightRatio = (window.devicePixelRatio >= 2 ? 6 : 3) / canvas.height * 1.35;
-    const heightOffset = -0.8;
-    const vertices = new Float32Array([
-        widthRatio, heightOffset - heightRatio, 1,
-        widthRatio, heightOffset + heightRatio, 1,
-        -widthRatio, heightOffset - heightRatio, 0,
-        -widthRatio, heightOffset + heightRatio, 0,
-    ]);
     vertexBufferProgress = gl.createBuffer();
+    updateProgressVertexBuffer();
+}
+
+function updateProgressVertexBuffer() {
+    const { barHalfW, barHalfH, barY } = computeSplashLayout();
+    const vertices = new Float32Array([
+        barHalfW, barY - barHalfH, 1,
+        barHalfW, barY + barHalfH, 1,
+        -barHalfW, barY - barHalfH, 0,
+        -barHalfW, barY + barHalfH, 0,
+    ]);
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexBufferProgress);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
 }
 
 function updateVertexBuffer() {
-    const heightRatio = 1.0 * 0.185 * displayRatio;
-    const widthRatio = image.width * (canvas.height * 0.185 / image.height) / canvas.width * displayRatio;
-    
+    const { halfW, halfH, centerY } = computeSplashLayout();
     const vertices = new Float32Array([
-        widthRatio, -heightRatio, 1.0, 1.0,
-        widthRatio, heightRatio, 1.0, 0.0,
-        -widthRatio, -heightRatio, 0.0, 1.0,
-        -widthRatio, heightRatio, 0.0, 0.0,
+        halfW, centerY - halfH, 1.0, 1.0,
+        halfW, centerY + halfH, 1.0, 0.0,
+        -halfW, centerY - halfH, 0.0, 1.0,
+        -halfW, centerY + halfH, 0.0, 0.0,
     ]);
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
@@ -498,6 +535,7 @@ function start(alpha, antialias, useWebgl2) {
         //logo should be loaded earlier than slogan
         useLogo && loadImage(logoName).then(() => {
             updateVertexBuffer();
+            updateProgressVertexBuffer();
             updateLogoTexture();
         }).then(() => {
             return useLogo && useDefaultLogo && loadSlogan('slogan.png').then(() => {
