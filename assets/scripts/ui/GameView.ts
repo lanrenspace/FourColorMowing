@@ -10,6 +10,7 @@ import { BuildItem, BuildSlot, CHARM_IDS, CHARMS, CharmId, EQUIPMENT_IDS, EQUIPM
 import { CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem } from './buildPresentation';
 import { NumberRoller } from './NumberRoller';
 import { PopupAnim } from './PopupAnim';
+import { ChromaticLogoAnim } from './ChromaticLogoAnim';
 import { GoldFlyManager } from '../vfx/GoldFlyManager';
 import { DamageTextManager, damageElement } from '../vfx/DamageTextManager';
 
@@ -34,6 +35,17 @@ const VOLUME_TRACK = { left: 406, right: 917, music: 497, effects: 416 };
 const VOLUME_CHANNELS = ['music', 'effects'] as const;
 const RING_PERSPECTIVE = .45;
 const RING_OPACITY = 155;
+// Layered CHROMATIC REAPER logo inside the 300px pedestal box (design px, y up from LogoRoot center).
+// Only widths are fixed; heights follow each texture's aspect once loaded. Order = render order.
+const LOGO_Y = 175, LOGO_SIZE = 300;
+const LOGO_PARTS = [
+  { art: 'logo-gem-red', node: 'GemRed', width: 104, x: 0, y: 96, additive: false },
+  { art: 'logo-gem-green', node: 'GemGreen', width: 96, x: -74, y: -46, additive: false },
+  { art: 'logo-gem-blue', node: 'GemBlue', width: 100, x: 74, y: -46, additive: false },
+  { art: 'logo-frame', node: 'TriWhiteFrame', width: 168, x: 0, y: 0, additive: false },
+  { art: 'logo-core', node: 'TriInnerCore', width: 60, x: 0, y: 12, additive: false },
+  { art: 'logo-slash', node: 'SlashTrail', width: 290, x: 6, y: 2, additive: true },
+] as const;
 const color = (hex: string, alpha = 255): Color => {
   const c = Color.fromHEX(new Color(), hex); c.a = alpha; return c;
 };
@@ -70,7 +82,8 @@ export class GameView {
   private readonly pedestal: Node;
   private readonly rings: Sprite;
   private readonly cone: Sprite;
-  private readonly crystal: Sprite;
+  private readonly logoAnim: ChromaticLogoAnim;
+  private readonly logoParts = new Map<string, Sprite>();
   private readonly scan: Sprite;
   private readonly ringsOpacity: UIOpacity;
   private readonly scanOpacity: UIOpacity;
@@ -139,7 +152,31 @@ export class GameView {
     this.ringsOpacity.opacity = RING_OPACITY;
     this.cone = this.pedestalSprite('VFX_BackCone', 252, 244, 118, true);
     this.cone.node.addComponent(UIOpacity).opacity = 140;
-    this.crystal = this.pedestalSprite('Hero_CrystalCore', 300, 300, 175, false);
+    // Layered logo; ChromaticLogoAnim replays its intro each time the lobby pedestal becomes active.
+    const logoRoot = new Node('LogoRoot'); logoRoot.layer = Layers.Enum.UI_2D;
+    this.pedestal.addChild(logoRoot); logoRoot.setPosition(0,LOGO_Y,0);
+    logoRoot.addComponent(UITransform).setContentSize(LOGO_SIZE,LOGO_SIZE);
+    const logoNodes = new Map<string, Node>();
+    for (const part of LOGO_PARTS) {
+      const node = new Node(part.node); node.layer = Layers.Enum.UI_2D;
+      logoRoot.addChild(node); node.setPosition(part.x,part.y,0);
+      const sprite = node.addComponent(Sprite); sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+      node.getComponent(UITransform)!.setContentSize(part.width,part.width);
+      if (part.additive) {
+        const blend = sprite as Sprite & { srcBlendFactor: gfx.BlendFactor; dstBlendFactor: gfx.BlendFactor };
+        blend.srcBlendFactor = gfx.BlendFactor.SRC_ALPHA;
+        blend.dstBlendFactor = gfx.BlendFactor.ONE;
+      }
+      this.logoParts.set(part.art, sprite); logoNodes.set(part.node, node);
+    }
+    this.logoAnim = logoRoot.addComponent(ChromaticLogoAnim);
+    this.logoAnim.gemRed = logoNodes.get('GemRed') ?? null;
+    this.logoAnim.gemGreen = logoNodes.get('GemGreen') ?? null;
+    this.logoAnim.gemBlue = logoNodes.get('GemBlue') ?? null;
+    this.logoAnim.triWhiteFrame = logoNodes.get('TriWhiteFrame') ?? null;
+    this.logoAnim.triInnerCore = logoNodes.get('TriInnerCore') ?? null;
+    this.logoAnim.slashTrail = logoNodes.get('SlashTrail') ?? null;
+    this.logoAnim.reducedMotion = preferences.lowEffects;
     this.scan = this.pedestalSprite('VFX_FrontScanAndParticles', 220, 161, 0, true);
     this.scanOpacity = this.scan.node.addComponent(UIOpacity);
     const graphicsNode = new Node('Panels'); graphicsNode.layer = Layers.Enum.UI_2D; root.addChild(graphicsNode);
@@ -191,10 +228,15 @@ export class GameView {
     this.killProgress.type = Sprite.Type.FILLED; this.killProgress.fillType = Sprite.FillType.HORIZONTAL;
     this.killProgress.fillStart = 0; this.killProgress.fillRange = 0; this.killProgress.sizeMode = Sprite.SizeMode.CUSTOM;
     this.killProgress.color = color('#5CE4E0'); fillNode.active = false;
-    for (const name of ['logo', 'title', 'prism-gate', 'lobby-gate', 'expedition-face', 'lobby-rings', 'lobby-cone', 'lobby-scan']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
+    for (const name of [...LOGO_PARTS.map(part => part.art), 'title', 'prism-gate', 'lobby-gate', 'expedition-face', 'lobby-rings', 'lobby-cone', 'lobby-scan']) resources.load(`art/${name}/texture`, Texture2D, (error, texture) => {
       if (error || this.destroyed) return;
       const frame = new SpriteFrame(); frame.texture = texture; this.frames.set(name, frame);
-      if (name === 'logo') this.crystal.spriteFrame = frame;
+      const logoPart = this.logoParts.get(name);
+      if (logoPart) {
+        logoPart.spriteFrame = frame;
+        const box = logoPart.node.getComponent(UITransform)!;
+        box.setContentSize(box.width, box.width * texture.height / texture.width);
+      }
       else if (name === 'lobby-rings') this.rings.spriteFrame = frame;
       else if (name === 'lobby-cone') this.cone.spriteFrame = frame;
       else if (name === 'lobby-scan') this.scan.spriteFrame = frame;
@@ -359,6 +401,8 @@ export class GameView {
     return sprite;
   }
   private showPedestal(visible: boolean): void {
+    // Set before activation so the logo's onEnable already honours low-effects mode.
+    this.logoAnim.setReducedMotion(this.preferences.lowEffects);
     this.pedestal.active = visible;
     const moving = visible && !this.preferences.lowEffects;
     this.scan.node.active = moving;
@@ -368,7 +412,6 @@ export class GameView {
         // Pulse brightness without scaling the ring away from the painted rim.
         const pulse = Math.sin(2 * Math.PI * clock.phase);
         this.ringsOpacity.opacity = Math.round(RING_OPACITY + 28 * pulse);
-        this.crystal.node.setPosition(0,175 + 8 * pulse,0);
         this.scan.node.setPosition(0,140 * clock.phase,0);
         this.scanOpacity.opacity = Math.round(255 * (1 - clock.phase));
       };
@@ -377,7 +420,6 @@ export class GameView {
     } else if (!moving && this.pedestalMotion) {
       this.pedestalMotion.stop(); this.pedestalMotion = null;
       this.ringsOpacity.opacity = RING_OPACITY;
-      this.crystal.node.setPosition(0,175,0);
     }
   }
   private lobby(game: Game, time: number): void {
@@ -416,17 +458,17 @@ export class GameView {
     this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':'连续波次 · 第 15 波为试炼节点',rightX,bottom,15,P.muted,width,false,'center');
   }
   private growthModal(game: Game): void {
-    this.panel(48,62,390,554,P.line);
+    this.panel(48,62,390,554,P.line,false);
     this.text('永 久 成 长',76,570,32,P.text,334,true,'center');
     this.text('局外觉醒 / 永久保留',76,528,18,P.gold,334,false,'center');
     this.icon('core',243,384,160);
     this.text('晶核、战技、抗性\n强化将于下次出战生效\n本局金币不能兑换永久点',76,237,19,P.muted,334,false,'center',100);
     this.button(76,100,334,52,'返回大厅',()=>this.dismiss(),P.line);
-    this.panel(464, 62, 768, 554, P.gold);
+    this.panel(464, 62, 768, 554, P.gold, false);
     this.icon('point', 501, 583, 34);
     this.text('晶 核 觉 醒', 530, 583, 28, P.text, 330, true);
-    this.currencyBadge('point',1044,583,160,`${game.profile.points} 永久点`);
-    this.tabs(486, 516, 720, this.upgradeTab, tab => { this.upgradeTab = tab; });
+    this.currencyBadge('point',1064,583,140,`${game.profile.points} 永久点`,17);
+    this.tabs(486, 506, 720, this.upgradeTab, tab => { this.upgradeTab = tab; });
     if (this.upgradeTab === 'attribute') {
       for (let i = 0; i < 3; i++) {
         const c = COLORS[i], x = 486 + i * 244;
@@ -716,11 +758,19 @@ export class GameView {
   }
   private hud(game: Game): void {
     const layout=this.combatControls, sx=layout.status.x-34, sy=layout.status.y-588;
-    this.bevel(34+sx,588+sy,366,98,color(P.bg,225),P.line,12);
-    this.text(game.chapter.name,52+sx,663+sy,23,P.text,220,true);
-    this.text(`生命 ${Math.ceil(game.player.hp)} / ${game.maxHp}`,52+sx,633+sy,17,P.text,328);
-    this.bar(52+sx,611+sy,328,8,game.player.hp/game.maxHp,'#70DFC1');
-    this.ratioBar(game.ratio,52+sx,583+sy,328,true);
+    // Panel: top edge unchanged (Y+98); grown 14px downward so every row sits inside the frame.
+    const X=34+sx, Y=588+sy, innerX=X+18, innerW=330;
+    this.bevel(X,Y-14,366,112,color(P.bg,225),P.line,12);
+    // Row 1: chapter title (left) + HP numbers (right), one baseline.
+    this.text(game.chapter.name,innerX,Y+78,22,P.text,190,true);
+    const hpRatio=game.maxHp>0?game.player.hp/game.maxHp:0;
+    this.text(`生命 ${Math.ceil(game.player.hp)} / ${game.maxHp}`,innerX+innerW-172,Y+78,16,hpRatio<0.3?'#E58F91':P.text,172,false,'right');
+    // Row 2: thicker framed HP bar, turns red when low.
+    this.rect(innerX-1,Y+49,innerW+2,12,'#06101C','#2C4A5C');
+    this.bar(innerX,Y+50,innerW,10,hpRatio,hpRatio<0.3?'#E58F91':'#70DFC1');
+    this.line(innerX,Y+38,innerX+innerW,Y+38,color(P.line,90),1);
+    // Row 3: colour ratio, visually distinct from the HP bar.
+    this.hudRatio(game.ratio,innerX,Y-2,innerW);
     const w=layout.wave;
     this.wavePlaque(w.x,w.y,w.width,w.height);
     const titleSize=w.width<340?28:34;
@@ -746,10 +796,10 @@ export class GameView {
     const shopIcon = ready && this.frames.has('combat-shop-ready') ? 'combat-shop-ready' : 'combat-shop';
     this.combatMenuButton(layout.shop,shopIcon,'商店',this.actions.openShop);
     this.combatMenuButton(layout.pause,'combat-pause','暂停',this.actions.pause);
-    const currencyY = 527 + sy;
-    this.goldBadge(34+sx,currencyY,150,true);
-    this.icon('point-small',204+sx,currencyY,25);
-    this.text(`${game.profile.points} 永久点`,222+sx,currencyY,16,P.muted,165);
+    // Currency strip: 6px below the panel frame. Only run gold is shown in battle;
+    // permanent points are a meta currency and stay on the out-of-battle screens.
+    const currencyY = Y - 50;
+    this.goldBadge(X,currencyY,150,true);
     const wave=waveConfig(game.run.wave,game.run.chapter);
     this.text(`阶段 ${wave.stage} · ${wave.title}`,370,layout.bottom+26,17,P.muted,540,false,'center');
   }
@@ -1145,15 +1195,16 @@ export class GameView {
     this.line(x+11,y+3,x+13,y-3,tint,2);
   }
   private paused(game: Game): void {
-    this.panel(382, 169, 516, 382, P.cyan);
-    this.text('已暂停', 420, 498, 36, P.text, 440, true, 'center');
-    this.text(`第 ${game.run.wave}/${game.chapter.waves} 波 · 可从最近的检查点恢复`, 422, 438, 18, P.muted, 436, false, 'center');
-    this.button(422, 345, 436, 60, '继续战斗', () => this.dismiss(), P.gold, true, true);
-    this.button(422, 290, 210, 45, '返回大厅', () => this.closePopup(this.actions.home), P.line);
-    this.button(648, 290, 210, 45, game.canRebirth ? `转生 +${game.run.completed} 点` : '完成 5 波可转生', () => { this.confirmRebirth = true; }, P.gold, game.canRebirth);
-    this.button(422, 235, 210, 45, '玩法说明', () => { this.help = true; }, P.line);
-    this.button(648, 235, 210, 45, '放弃试炼', () => { this.confirmAbandon = true; }, P.line);
-    this.button(422, 180, 436, 45, '声音 / 显示设置', () => { this.settingsOpen = true; }, P.line);
+    // Panel 150..570 (centred on 360). Buttons share a 16px gap and a 47px bottom margin.
+    this.panel(382, 150, 516, 420, P.cyan, false);
+    this.text('已暂停', 420, 522, 36, P.text, 440, true, 'center');
+    this.text(`第 ${game.run.wave}/${game.chapter.waves} 波 · 可从最近的检查点恢复`, 422, 476, 18, P.muted, 436, false, 'center');
+    this.button(422, 380, 436, 60, '继续战斗', () => this.dismiss(), P.gold, true, true);
+    this.button(422, 319, 210, 45, '返回大厅', () => this.closePopup(this.actions.home), P.line);
+    this.button(648, 319, 210, 45, game.canRebirth ? `转生 +${game.run.completed} 点` : '完成 5 波可转生', () => { this.confirmRebirth = true; }, P.gold, game.canRebirth);
+    this.button(422, 258, 210, 45, '玩法说明', () => { this.help = true; }, P.line);
+    this.button(648, 258, 210, 45, '放弃试炼', () => { this.confirmAbandon = true; }, P.line);
+    this.button(422, 197, 436, 45, '声音 / 显示设置', () => { this.settingsOpen = true; }, P.line);
   }
   private result(game: Game): void {
     const win = game.phase === 'victory';
@@ -1417,6 +1468,20 @@ export class GameView {
     const detail = `R${Math.round(ratio.r * 100)}% G${Math.round(ratio.g * 100)}% B${Math.round(ratio.b * 100)}%`;
     this.text(`${detail} · ${black ? '黑化' : '未黑化'} · ${targets}目标`, x, y - 17, compact ? 14 : 16, black ? P.text : P.muted, width - 23);
   }
+  /** Battle-HUD colour ratio: bar + crystal on one row, readable detail/status row above it. */
+  private hudRatio(ratio: RGB, x: number, y: number, width: number): void {
+    const black = isBlack(ratio), targets = 1 + projectilePierceCount(ratio);
+    const barW = width - 26;
+    this.rect(x, y, barW, 6, '#06101C');
+    let at = x;
+    for (const c of COLORS) { const w = barW * ratio[c]; if (w > 0) this.rect(at, y, w, 6, HEX[c]); at += w; }
+    const rc = ratioColor(ratio), mx = x + width - 9, my = y + 3;
+    this.polygon(mx, my, 11, 4, new Color(rc.r, rc.g, rc.b, 60), 0);
+    this.polygon(mx, my, 7.5, 4, rc, 0, black ? SETTINGS_GOLD : '#E8FFFE');
+    const detail = `R${Math.round(ratio.r * 100)}%  G${Math.round(ratio.g * 100)}%  B${Math.round(ratio.b * 100)}%`;
+    this.text(detail, x, y + 18, 14, P.muted, barW * 0.56, false, 'left', 24);
+    this.text(`${black ? '黑化' : '未黑化'} · ${targets} 目标`, x + barW * 0.44, y + 18, 14, black ? SETTINGS_GOLD : P.muted, barW * 0.56, black, 'right', 24);
+  }
   private card(x: number, y: number, w: number, h: number, tint: string): void {
     this.bevel(x, y-4, w, h, '#02070C', undefined, 13);
     this.bevel(x, y, w, h, '#142537', '#375266', 13);
@@ -1611,15 +1676,18 @@ export class GameView {
     g.fillColor=typeof fill==='string'?color(fill):fill;g.fill();
     if(stroke){g.strokeColor=color(stroke);g.lineWidth=1.2;g.stroke();}
   }
-  private panel(x:number,y:number,w:number,h:number,tint:string):void {
+  private panel(x:number,y:number,w:number,h:number,tint:string,accent=true):void {
     this.bevel(x,y-6,w,h,'#02070D',undefined,20);
     this.bevel(x,y,w,h,P.panel,undefined,20);
     // Straight edges only between the gold corner arms, so nothing is stroked twice.
     const arm=Math.min(48,w/2-4,h/2-4);
     this.line(x+arm,y,x+w-arm,y,P.line,1.2); this.line(x+arm,y+h,x+w-arm,y+h,P.line,1.2);
     this.line(x,y+arm,x,y+h-arm,P.line,1.2); this.line(x+w,y+arm,x+w,y+h-arm,P.line,1.2);
-    this.line(x+24,y+h-9,x+w*.36,y+h-9,color(tint,170),2);
-    this.line(x+w*.36,y+h-9,x+w*.36+20,y+h-9,SETTINGS_GOLD,2);
+    // Decorative top-left accent stripe; centred-title popups opt out because it reads as a stray line.
+    if(accent){
+      this.line(x+24,y+h-9,x+w*.36,y+h-9,color(tint,170),2);
+      this.line(x+w*.36,y+h-9,x+w*.36+20,y+h-9,SETTINGS_GOLD,2);
+    }
     this.cornerFrame(x,y,w,h,20,48);
   }
   private lobbyTime=0;

@@ -1,6 +1,9 @@
 {
   "__version__": "1.0.3",
-  "builder": {},
+  "builder": {
+    "taskOptionsMap": {},
+    "__version__": "1.3.9"
+  },
   "gizmos-infos": {
     "is2D": false,
     "is3DIcon": false,
@@ -93,11 +96,37 @@
         "height": 414
       },
       "scale": 1
+    },
+    "c38f03ea-a5a3-4089-8640-68b692e94eb9": {
+      "position": {
+        "x": 22.211731741212663,
+        "y": 22.21173174121266,
+        "z": 22.211731741212656
+      },
+      "rotation": {
+        "x": -0.27984814233312133,
+        "y": 0.3647051996310009,
+        "z": 0.11591689595929512,
+        "w": 0.8804762392171493
+      },
+      "viewCenter": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "contentRect": {
+        "x": 0,
+        "y": 0,
+        "width": 958,
+        "height": 646
+      },
+      "scale": 1
     }
   },
   "camera-uuids": [
     "5621660f-b2b0-46ad-90d6-d95c34e40932",
-    "ee7c20e5-efee-4332-8896-272b5a0bc380"
+    "ee7c20e5-efee-4332-8896-272b5a0bc380",
+    "c38f03ea-a5a3-4089-8640-68b692e94eb9"
   ],
   "camera": {
     "color": [

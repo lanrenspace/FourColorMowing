@@ -2,6 +2,13 @@
   "__version__": "1.1.64",
   "panelNavigation": {
     "category": "game",
-    "view": "home"
+    "view": "history"
+  },
+  "builderApi": {
+    "pendingBuildTasks": {
+      "version": 2,
+      "tasks": [],
+      "cancelled": []
+    }
   }
 }

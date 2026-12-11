@@ -4,6 +4,162 @@
     "level": 4
   },
   "BuildTaskManager": {
-    "taskMap": {}
+    "taskMap": {
+      "1796979063256": {
+        "type": "build",
+        "id": "1796979063256",
+        "progress": 1,
+        "state": "success",
+        "stage": "build",
+        "message": "2026-12-11 16:52:31 build success in 1 min 28 s!",
+        "detailMessage": "// ---- build task cocos-service：onAfterBuild ----\r",
+        "options": {
+          "name": "four-color-mowing",
+          "server": "",
+          "engineModulesConfigKey": "defaultConfig",
+          "platform": "wechatgame",
+          "buildPath": "project://build",
+          "debug": false,
+          "buildMode": "normal",
+          "mangleProperties": false,
+          "md5Cache": false,
+          "skipCompressTexture": false,
+          "sourceMaps": false,
+          "overwriteProjectSettings": {
+            "macroConfig": {
+              "cleanupImageCache": "on"
+            },
+            "includeModules": {
+              "physics": "inherit-project-setting",
+              "physics-2d": "inherit-project-setting",
+              "gfx-webgl2": "off"
+            }
+          },
+          "nativeCodeBundleMode": "wasm",
+          "polyfills": {
+            "asyncFunctions": false
+          },
+          "experimentalEraseModules": false,
+          "startSceneAssetBundle": false,
+          "bundleConfigs": [],
+          "inlineEnum": true,
+          "useBuiltinServer": false,
+          "md5CacheOptions": {
+            "excludes": [],
+            "includes": [],
+            "replaceOnly": [],
+            "handleTemplateMd5Link": true
+          },
+          "mainBundleIsRemote": false,
+          "mainBundleCompressionType": "merge_dep",
+          "useSplashScreen": true,
+          "bundleCommonChunk": false,
+          "packAutoAtlas": true,
+          "startScene": "649391d0-70c2-45a1-9d52-86a8cc4e2af1",
+          "outputName": "wechatgame-001",
+          "taskName": "wechatgame-001",
+          "scenes": [
+            {
+              "url": "db://assets/scenes/Main.scene",
+              "uuid": "649391d0-70c2-45a1-9d52-86a8cc4e2af1"
+            }
+          ],
+          "wasmCompressionMode": false,
+          "binGroupConfig": {
+            "threshold": 16,
+            "enable": false
+          },
+          "packages": {},
+          "__version__": "1.3.9",
+          "__builderUiBuildAllBatchTime": 1796979063255,
+          "__builderUiTaskNavigation": "mxiqxkpy-hhe0of6sces:5",
+          "taskId": "1796979063256",
+          "__builderUiTaskTime": 1796979063257,
+          "logDest": "project://temp/builder/log/wechatgame2026-12-11 16-51.log"
+        },
+        "time": "2026-12-11 16:51:03",
+        "dirty": false
+      },
+      "1796979063257": {
+        "type": "build",
+        "id": "1796979063257",
+        "progress": 1,
+        "state": "failure",
+        "stage": "build",
+        "message": "The build task was interrupted",
+        "detailMessage": "runSudSignTool\rC:\\ProgramData\\cocos\\editors\\Creator\\3.8.8\\resources\\tools\\openpaas-pack-tools\\sud-package-sign-tool.exe\r[\"--compress\",\"deflate\",\"--encrypt\",\"--global-key\",\"00112233445566778899aabbccdd...",
+        "options": {
+          "name": "four-color-mowing",
+          "server": "",
+          "engineModulesConfigKey": "defaultConfig",
+          "platform": "openpaas",
+          "buildPath": "project://build",
+          "debug": false,
+          "buildMode": "normal",
+          "mangleProperties": false,
+          "md5Cache": false,
+          "skipCompressTexture": false,
+          "sourceMaps": false,
+          "overwriteProjectSettings": {
+            "macroConfig": {
+              "cleanupImageCache": "inherit-project-setting"
+            },
+            "includeModules": {
+              "physics": "inherit-project-setting",
+              "physics-2d": "inherit-project-setting",
+              "gfx-webgl2": "off"
+            }
+          },
+          "nativeCodeBundleMode": "asmjs",
+          "polyfills": {
+            "asyncFunctions": false
+          },
+          "experimentalEraseModules": false,
+          "startSceneAssetBundle": false,
+          "bundleConfigs": [],
+          "inlineEnum": true,
+          "useBuiltinServer": false,
+          "md5CacheOptions": {
+            "excludes": [],
+            "includes": [],
+            "replaceOnly": [],
+            "handleTemplateMd5Link": true
+          },
+          "mainBundleIsRemote": false,
+          "mainBundleCompressionType": "merge_dep",
+          "useSplashScreen": true,
+          "bundleCommonChunk": false,
+          "packAutoAtlas": true,
+          "startScene": "649391d0-70c2-45a1-9d52-86a8cc4e2af1",
+          "outputName": "openpaas",
+          "taskName": "openpaas",
+          "scenes": [
+            {
+              "url": "db://assets/scenes/Main.scene",
+              "uuid": "649391d0-70c2-45a1-9d52-86a8cc4e2af1"
+            }
+          ],
+          "wasmCompressionMode": false,
+          "binGroupConfig": {
+            "threshold": 16,
+            "enable": false
+          },
+          "packages": {},
+          "__version__": "1.3.9",
+          "__builderUiAutoLinkedBuild": true,
+          "__builderUiBuildAllBatchTime": 1796979063255,
+          "buildStageGroup": {
+            "debug": []
+          },
+          "builderUiPublishAfterBuild": false,
+          "__builderUiTaskNavigation": "mxiqxkpy-hhe0of6sces:5",
+          "taskId": "1796979063257",
+          "__builderUiTaskTime": 1796979063257,
+          "logDest": "project://temp/builder/log/openpaas2026-12-11 16-51.log"
+        },
+        "time": "2026-12-11 16:52:32",
+        "dirty": false
+      }
+    }
   }
 }
