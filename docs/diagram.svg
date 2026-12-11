@@ -1,0 +1,144 @@
+<svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 801.7 358" width="801.7" height="358" id="m050f45__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#m050f45__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#m050f45__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#m050f45__root .rect-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#m050f45__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#m050f45__root .arrow-line,#m050f45__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m050f45__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#m050f45__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="m050f45__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="m050f45__node__n0" data-role="step">
+      <rect x="17" y="15" width="200" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="117" y="25" class="m-label t-label label-text" text-anchor="middle">玩家点击微信小游戏图标</text>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__a3__0" data-role="connector">
+      <line x1="44.75" y1="179" x2="61.75" y2="179" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__a4__0" data-role="connector">
+      <line x1="44.75" y1="201" x2="61.75" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__a6__0" data-role="connector">
+      <line x1="129.75" y1="245" x2="146.75" y2="245" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__a13__a14__0" data-role="connector">
+      <line x1="363.5" y1="245" x2="387.65" y2="245" class="m-path arrow-line" marker-end="url(#m050f45__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__a15__0" data-role="connector">
+      <line x1="129.75" y1="267" x2="146.75" y2="267" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__a25__a26__0" data-role="connector">
+      <line x1="355" y1="267" x2="379.15" y2="267" class="m-path arrow-line" marker-end="url(#m050f45__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__pt__0" data-role="connector">
+      <line x1="44.75" y1="179" x2="44.75" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__n0__pt__0" data-role="connector">
+      <line x1="78.75" y1="35" x2="78.75" y2="56.65" class="m-path arrow-line" marker-end="url(#m050f45__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__n0__a2__0" data-role="connector">
+      <line x1="78.75" y1="35" x2="78.75" y2="149.6" class="m-path arrow-line"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__a2__a3__0" data-role="connector">
+      <line x1="78.75" y1="164.4" x2="78.75" y2="177.65" class="m-path arrow-line" marker-end="url(#m050f45__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__pt__1" data-role="connector">
+      <line x1="78.75" y1="267" x2="78.75" y2="298.65" class="m-path arrow-line" marker-end="url(#m050f45__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m050f45__edge__pt__pt__2" data-role="connector">
+      <line x1="129.75" y1="223" x2="129.75" y2="267" class="m-path bus-line"/>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a0" data-role="annotation">
+      <text x="15" y="91" class="m-label t-label annotation-text" text-anchor="start">1. 下载</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a1" data-role="annotation">
+      <text x="83" y="91" class="m-label t-label annotation-text" text-anchor="start">4MB 极简主包（仅包含代码逻辑 、Loading界面 、隐私协议弹窗）</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a2" data-role="annotation">
+      <text x="15" y="157" class="m-label t-label annotation-text" text-anchor="start">2. 并行执行两件事：</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a3" data-role="annotation">
+      <text x="74.5" y="179" class="m-label t-label annotation-text" text-anchor="start">(A) 请求业务后端接口： wx.login 静默登录，拉取玩家存档（永久点 /波次 /装备）</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a4" data-role="annotation">
+      <text x="74.5" y="201" class="m-label t-label annotation-text" text-anchor="start">(B) 请求静态资源服务器（ CDN）： Cocos 自动比对远程资源清单（ config.json 的</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a5" data-role="annotation">
+      <text x="703.5" y="201" class="m-label t-label annotation-text" text-anchor="start">MD5 哈希值）</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a6" data-role="annotation">
+      <text x="159.5" y="245" class="m-label t-label annotation-text" text-anchor="start">本</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a7" data-role="annotation">
+      <text x="176.5" y="245" class="m-label t-label annotation-text" text-anchor="start">地</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a8" data-role="annotation">
+      <text x="193.5" y="245" class="m-label t-label annotation-text" text-anchor="start">缓</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a9" data-role="annotation">
+      <text x="210.5" y="245" class="m-label t-label annotation-text" text-anchor="start">存</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a10" data-role="annotation">
+      <text x="227.5" y="245" class="m-label t-label annotation-text" text-anchor="start">已</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a11" data-role="annotation">
+      <text x="244.5" y="245" class="m-label t-label annotation-text" text-anchor="start">有</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a12" data-role="annotation">
+      <text x="261.5" y="245" class="m-label t-label annotation-text" text-anchor="start">且</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a13" data-role="annotation">
+      <text x="287" y="245" class="m-label t-label annotation-text" text-anchor="start">MD5 一致</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a14" data-role="annotation">
+      <text x="397.5" y="245" class="m-label t-label annotation-text" text-anchor="start">直接从微信本地缓存目录秒开读取（零流量消耗）</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a15" data-role="annotation">
+      <text x="159.5" y="267" class="m-label t-label annotation-text" text-anchor="start">本</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a16" data-role="annotation">
+      <text x="176.5" y="267" class="m-label t-label annotation-text" text-anchor="start">地</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a17" data-role="annotation">
+      <text x="193.5" y="267" class="m-label t-label annotation-text" text-anchor="start">无</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a18" data-role="annotation">
+      <text x="210.5" y="267" class="m-label t-label annotation-text" text-anchor="start">缓</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a19" data-role="annotation">
+      <text x="227.5" y="267" class="m-label t-label annotation-text" text-anchor="start">存</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a20" data-role="annotation">
+      <text x="244.5" y="267" class="m-label t-label annotation-text" text-anchor="start">或</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a21" data-role="annotation">
+      <text x="261.5" y="267" class="m-label t-label annotation-text" text-anchor="start">资</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a22" data-role="annotation">
+      <text x="278.5" y="267" class="m-label t-label annotation-text" text-anchor="start">源</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a23" data-role="annotation">
+      <text x="295.5" y="267" class="m-label t-label annotation-text" text-anchor="start">已</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a24" data-role="annotation">
+      <text x="312.5" y="267" class="m-label t-label annotation-text" text-anchor="start">更</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a25" data-role="annotation">
+      <text x="329.5" y="267" class="m-label t-label annotation-text" text-anchor="start">新</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a26" data-role="annotation">
+      <text x="389" y="267" class="m-label t-label annotation-text" text-anchor="start">自动从</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a27" data-role="annotation">
+      <text x="448.5" y="267" class="m-label t-label annotation-text" text-anchor="start">CDN 下载最新图片 /音频，覆盖写入本地缓存</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a28" data-role="annotation">
+      <text x="15" y="333" class="m-label t-label annotation-text" text-anchor="start">3. 进度条走完</text>
+    </g>
+    <g class="m-node m-note" id="m050f45__note__a29" data-role="annotation">
+      <text x="134" y="333" class="m-label t-label annotation-text" text-anchor="start">100%，直接进入游戏首页</text>
+    </g>
+  </g>
+</svg>
