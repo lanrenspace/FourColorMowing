@@ -325,7 +325,8 @@ export class FourColorGame extends Component {
       this.joystick.current = this.pointer(point.x, point.y);
     } else if (this.touchButtons.has(id)) {
       const p = event.getLocation();
-      this.renderer.press(this.pointer(p.x, p.y)); this.dirty = true;
+      const pt = this.pointer(p.x, p.y);
+      this.renderer.drag(pt); this.renderer.press(pt); this.dirty = true;
     }
   }
   private onTouchEnd(event: EventTouch): void {

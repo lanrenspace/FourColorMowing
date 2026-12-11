@@ -233,8 +233,17 @@ export class GameView {
   hitTest(point: Point): boolean { return this.boxes.some(b => this.boxContains(point,b)); }
   private pressedPoint: Point | null = null;
   /** Visual-only press state; click() still fires on release. */
-  press(point: Point): void { this.pressedPoint = { x: point.x, y: point.y }; }
-  release(): void { this.pressedPoint = null; }
+  press(point: Point): void { this.pressedPoint = { x: point.x, y: point.y }; this.dragLastX = point.x; }
+  release(): void { this.pressedPoint = null; this.dragLastX = null; }
+  private chapterPick: typeof CHAPTER_IDS[number] | null = null;
+  private chapterScroll = 0;
+  private dragLastX: number | null = null;
+  private moreShakeAt = -9;
+  /** Horizontal drag inside the chapter card band scrolls the list. */
+  drag(point: Point): void {
+    if (this.chapterOpen && this.dragLastX !== null && point.y > 280 && point.y < 590) this.chapterScroll += point.x - this.dragLastX;
+    this.dragLastX = point.x;
+  }
   private isPressed(x: number, y: number, w: number, h: number): boolean {
     const p = this.pressedPoint;
     return !!p && !this.popupInputLocked && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
@@ -393,7 +402,7 @@ export class GameView {
     this.bar(left+18,282,width-36-62,5,progress.highestWave/game.chapter.waves,P.cyan);
     this.text(`${pct}%`,left+width-74,285,16,P.cyan,56,true,'right');
     const half = (width - 12) / 2;
-    this.button(left,187,half,48,'选择章节  ›',()=>{this.chapterOpen=true;},P.line,true,false,17);
+    this.button(left,187,half,48,'选择章节  ›',()=>{this.chapterOpen=true;this.chapterPick=null;},P.line,true,false,17);
     this.button(left+half+12,187,half,48,`${COLOR_NAMES[game.profile.mainColor]}色晶核 ◇`,()=>{this.colorOpen=true;},HEX[game.profile.mainColor],true,false,17);
 
     this.panel(rightX,200,width,269,P.cyan);
@@ -471,22 +480,88 @@ export class GameView {
     this.text(game.hasCheckpoint?'进行中的远征已锁定初始色。':'加点或装备提供颜色属性后，攻击只按实际三色属性配比。',164,170,18,P.muted,948,false,'center');
   }
   private chapterModal(game: Game): void {
-    this.panel(214, 116, 852, 510, P.gold);
-    this.text('选择章节', 252, 578, 30, P.text, 720, true);
-    CHAPTER_IDS.forEach((id, i) => {
-      const chapter = CHAPTERS[id], progress = game.profile.chapters[id], unlocked = chapterUnlocked(game.profile, id);
-      const x = 246 + i * 394, tint = i === 0 ? P.gold : P.cyan;
-      this.card(x, 243, 376, 294, tint);
-      this.text(`0${chapter.number}  /  ${chapter.name}`, x + 18, 501, 25, tint, 340, true);
-    this.text(!unlocked ? '通过回廊第 15 波试炼后解锁' : `${chapter.subtitle} · ${progress.trialClears>0?'已通过试炼':'待首通'}`, x + 18, 463, 17, P.muted, 340);
-      this.text(chapter.description, x + 18, 414, 18, P.text, 340, false, 'left', 66);
-      this.text(`纪录 ${progress.highestWave}/${chapter.waves} · 试炼 ${progress.trialClears} 次 · 远征 ${progress.clears} 次\n15 波首通 +${chapter.trialBonus} 点，转生另结波数\n70 波结算 70 点 / 首通额外 +${chapter.firstClearBonus}`, x + 18, 343, 16, P.gold, 340, false, 'left', 78);
-      const selected = game.run.chapter === id;
-      this.button(x + 18, 256, 340, 47, !unlocked ? '通过回廊第 15 波后解锁' : game.hasCheckpoint ? selected ? '当前章节 · 检查点已锁定' : '结束当前试炼后可切换' : selected ? '当前章节' : '选择此章节',
-        () => this.closePopup(() => { this.chapterOpen = false; this.actions.chapter(id); }), tint, unlocked && !game.hasCheckpoint, selected);
-    });
-    this.text(game.hasCheckpoint ? '检查点包含本章金币与购买；结束当前试炼后才能换章。' : '永久成长跨章共享；金币与临时等级每轮重新开始。', 252, 211, 17, P.muted, 776, false, 'center');
-    this.button(448, 138, 384, 48, '返回大厅', () => this.dismiss(), P.line);
+    const t = this.lobbyTime, X = 100, W = 1080, Y = 70, H = 580;
+    this.panel(X, Y, W, H, P.gold);
+    this.text('选择章节', X + 40, 612, 30, P.text, 400, true);
+    const unlockedCount = CHAPTER_IDS.filter(id => chapterUnlocked(game.profile, id)).length;
+    this.text(`已解锁 ${unlockedCount} / ${CHAPTER_IDS.length}`, X + W - 260, 612, 17, P.muted, 220, false, 'right');
+    const pick = this.chapterPick ?? game.run.chapter;
+    const cw = 250, ch = 290, gap = 20, cy = 292, areaL = X + 40, areaR = X + W - 40;
+    const count = CHAPTER_IDS.length + 1, total = count * cw + (count - 1) * gap, view = areaR - areaL;
+    this.chapterScroll = Math.max(Math.min(0, view - total), Math.min(0, this.chapterScroll));
+    const base = total <= view ? areaL + (view - total) / 2 : areaL + this.chapterScroll;
+    for (let i = 0; i < count; i++) {
+      const x = base + i * (cw + gap);
+      if (x < areaL - 1 || x + cw > areaR + 1) continue;
+      if (i === CHAPTER_IDS.length) this.moreChapterCard(x, cy, cw, ch, t);
+      else this.chapterCard(game, CHAPTER_IDS[i], x, cy, cw, ch, pick);
+    }
+    if (total > view) {
+      if (this.chapterScroll < 0) this.text('‹', X + 8, cy + ch / 2, 40, SETTINGS_GOLD, 30, true, 'center');
+      if (this.chapterScroll > view - total) this.text('›', X + W - 38, cy + ch / 2, 40, SETTINGS_GOLD, 30, true, 'center');
+    }
+    // Detail strip for the picked chapter.
+    const c = CHAPTERS[pick], pr = game.profile.chapters[pick], ok = chapterUnlocked(game.profile, pick);
+    this.bevel(X + 40, 158, W - 80, 112, '#0B1B2B', '#2F4C5E', 12);
+    this.text(`${c.name}  ·  终局首领「${c.finalBossName}」  ${c.bossHint}`, X + 62, 246, 18, SETTINGS_CYAN, W - 124, true);
+    this.text(`纪录 ${pr.highestWave}/${c.waves} 波 · 试炼 ${pr.trialClears} 次 · 远征 ${pr.clears} 次    15 波首通 +${c.trialBonus} 点 · 70 波结算 70 点 / 首通额外 +${c.firstClearBonus}`, X + 62, 212, 15, P.gold, W - 124);
+    const status = !ok ? (c.unlock?.hint ?? '尚未解锁') : game.hasCheckpoint ? '检查点包含本章金币与购买；结束当前试炼后才能换章' : '永久成长跨章共享；金币与临时等级每轮重新开始';
+    this.text(status, X + 62, 180, 15, P.muted, W - 124);
+    if (t - this.moreShakeAt < 1.6) this.text('更多章节 · 敬请期待', X, 280, 16, SETTINGS_GOLD, W, true, 'center');
+    const same = pick === game.run.chapter, canPick = ok && !game.hasCheckpoint && !same;
+    this.button(X + W / 2 - 340, 86, 320, 50, '返回大厅', () => this.dismiss(), P.line);
+    this.button(X + W / 2 + 20, 86, 320, 50, same ? '当前章节' : !ok ? '尚未解锁' : game.hasCheckpoint ? '结束试炼后可切换' : '确认选择',
+      () => this.closePopup(() => { this.chapterOpen = false; this.actions.chapter(pick); }), P.gold, canPick, canPick);
+  }
+  private chapterCard(game: Game, id: typeof CHAPTER_IDS[number], x: number, y: number, w: number, h: number, pick: string): void {
+    const c = CHAPTERS[id], pr = game.profile.chapters[id], unlocked = chapterUnlocked(game.profile, id);
+    const current = game.run.chapter === id, picked = pick === id;
+    const tint = current ? SETTINGS_GOLD : unlocked ? SETTINGS_CYAN : '#56687A';
+    this.bevel(x, y - 5, w, h, '#02070D', undefined, 16);
+    this.bevel(x, y, w, h, picked ? '#173246' : '#112334', undefined, 16);
+    this.cornerFrame(x, y, w, h, 16, 40, tint, picked || current);
+    if (picked) this.line(x + 24, y + 6, x + w - 24, y + 6, tint, 2);
+    this.text(String(c.number).padStart(2, '0'), x + 20, y + h - 42, 44, unlocked ? tint : '#4A5A68', 120, true);
+    if (current) { this.bevel(x + w - 80, y + h - 50, 60, 26, SETTINGS_GOLD, undefined, 6); this.text('当前', x + w - 80, y + h - 37, 15, '#2A1E0E', 60, true, 'center'); }
+    this.text(c.name, x + 20, y + h - 96, 25, unlocked ? P.text : '#5B6B78', w - 40, true);
+    this.text(c.subtitle, x + 20, y + h - 128, 15, unlocked ? P.muted : '#4A5A68', w - 40);
+    if (unlocked) {
+      this.bar(x + 20, y + 92, w - 40, 5, pr.highestWave / c.waves, tint);
+      this.text(`${pr.highestWave} / ${c.waves} 波`, x + 20, y + 112, 15, P.muted, w - 40);
+      this.text(`✦ 首通 +${c.trialBonus}    ◆ 通关 +${c.firstClearBonus}`, x + 20, y + 44, 15, P.gold, w - 40);
+    } else {
+      this.bevel(x, y, w, h, color('#000000', 120), undefined, 16);
+      const lx = x + w / 2, ly = y + 96;
+      // Shackle drawn as segments (arc rendered hidden under the body).
+      this.line(lx - 9, ly + 8, lx - 9, ly + 20, '#8A9AA8', 3);
+      this.line(lx + 9, ly + 8, lx + 9, ly + 20, '#8A9AA8', 3);
+      this.line(lx - 9, ly + 20, lx - 5, ly + 25, '#8A9AA8', 3);
+      this.line(lx + 9, ly + 20, lx + 5, ly + 25, '#8A9AA8', 3);
+      this.line(lx - 5, ly + 25, lx + 5, ly + 25, '#8A9AA8', 3);
+      this.roundBox(lx - 14, ly - 12, 28, 21, 4, '#8A9AA8');
+      this.circle(lx, ly - 2, 3, '#1A2633', true);
+      this.text(c.unlock?.hint ?? '尚未解锁', x + 16, y + 48, 15, '#9FB0BE', w - 32, false, 'center');
+    }
+    this.boxes.push({ x, y, w, h, enabled: true, action: () => { this.chapterPick = id; } });
+  }
+  private moreChapterCard(x: number, y: number, w: number, h: number, t: number): void {
+    const s = t - this.moreShakeAt;
+    x += s < .4 ? Math.sin(s * 60) * 5 * (1 - s / .4) : 0;
+    const breath = this.preferences.lowEffects ? 1 : .6 + .4 * Math.sin(t * 1.6);
+    this.bevel(x, y, w, h, '#0B1622', undefined, 16);
+    const dash = (x1: number, y1: number, x2: number, y2: number) => {
+      const n = Math.max(2, Math.floor(Math.hypot(x2 - x1, y2 - y1) / 12));
+      for (let i = 0; i < n; i += 2) { const a = i / n, b = Math.min(1, (i + 1) / n); this.line(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b, color(SETTINGS_CYAN, Math.round(150 * breath)), 1.6); }
+    };
+    const i = 8; dash(x + i, y + i, x + w - i, y + i); dash(x + i, y + h - i, x + w - i, y + h - i); dash(x + i, y + i, x + i, y + h - i); dash(x + w - i, y + i, x + w - i, y + h - i);
+    const cx = x + w / 2, cy = y + h / 2 + 26;
+    this.softGlow(cx, cy, 64, SETTINGS_CYAN, Math.round(46 * breath));
+    this.polygon(cx, cy, 44, 4, '#1B2C3B', 0, '#3E5A6E');
+    this.text('?', cx - 20, cy, 44, '#8FB8C8', 40, true, 'center');
+    this.text('???', x + 20, y + h - 42, 30, '#6E8696', w - 40, true);
+    this.text('新的遗迹正在苏醒', x + 16, y + 74, 17, '#8FB8C8', w - 32, false, 'center');
+    this.text('更多章节 · 敬请期待', x + 16, y + 44, 14, P.muted, w - 32, false, 'center');
+    this.boxes.push({ x, y, w, h, enabled: true, action: () => { this.moreShakeAt = this.lobbyTime; } });
   }
   private buildModal(game: Game): void {
     this.panel(100,58,1080,604,P.gold);

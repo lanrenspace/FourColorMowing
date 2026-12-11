@@ -104,7 +104,10 @@ test('大厅右上图标避开微信胶囊，出征栏不因胶囊移位',()=>{
   const v = makeCombatViewport(896,414,360,{ right: 44 },{ x: 724,y: 16,width: 88,height: 40 });
   const l = lobbyLayout(v,230);
   assert.ok(v.menu);
-  assert.ok(l.help.y+l.help.height <= v.menu.y-14);
+  // Same row as the capsule, to its left, leaving room for WeChat's optional "更多游戏" pill.
+  assert.ok(l.help.x+l.help.width <= v.menu.x-v.menu.width-16);
+  assert.ok(!rectsOverlap(l.settings,v.menu) && !rectsOverlap(l.help,v.menu));
+  assert.ok(l.help.y+l.help.height <= v.top-v.safe.top);
   assert.equal(l.settings.y,l.help.y);
   assert.ok(!rectsOverlap(l.settings,l.help));
   assert.equal(l.right,lobbyLayout({...v,menu:undefined},230).right);

@@ -57,8 +57,12 @@ export const newProfile = (): Profile => ({
 export const newRun = (chapter: ChapterId = 'corridor'): Run => ({ seed: null, waveKills: 0, stock: null, resume: null, chapter, wave: 0, completed: 0, money: 0, attributes: rgb(), resistanceLevels: resists(), skills: { bomb: 0, pulse: 0 } });
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export const freshSave = (): SaveData => ({ version: SAVE_VERSION, profile: newProfile(), checkpoint: null });
-export const chapterUnlocked = (profile: Profile, chapter: ChapterId): boolean =>
-  chapter === 'corridor' || profile.chapters.corridor.trialClears > 0;
+export const chapterUnlocked = (profile: Profile, chapter: ChapterId): boolean => {
+  const rule = CHAPTERS[chapter].unlock;
+  if (!rule) return true;
+  const prev = profile.chapters[rule.after];
+  return !!prev && (rule.trial ? prev.trialClears > 0 : prev.clears > 0);
+};
 
 export function playerColorPoints(profile: Profile, run: Run, equipmentWeight = buildEffects(profile.build).colorWeight): RGB {
   const points = rgb();
