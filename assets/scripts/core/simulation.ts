@@ -1,19 +1,62 @@
 import { ChapterId, CHAPTERS, TRIAL_WAVES, isChapterId } from './chapters';
-import { EnemyKind, RULES, SINGLE, SKILLS, SkillKey, bossVolleyOffsets, waveConfig, waveKillQuota } from './balance';
+import { BOSS_MIN_SAFE_DISTANCE, CorridorBoss, EnemyKind, RULES, SINGLE, SKILLS, SkillKey, bossVolleyOffsets, corridorBoss, waveConfig, waveKillQuota } from './balance';
 import { BLACK_RATIO, Bonuses, COLORS, ColorKey, DamageColor, RGB, Resistances, SlowState, applyBlueSlow, clamp, damage, enemyResistances, isBlack, newSlow, noBonuses, projectilePierceCount, tickSlow } from './color';
 import { BuildItem, CHARM_IDS, CHARMS, EQUIPMENT_IDS, EQUIPMENT, TALENT_MILESTONES, TalentId, buildEffects, equip, learnTalent, newBuild, resetTalents } from './builds';
 import { SAVE_VERSION, PermanentItem, Profile, Run, SaveData, ShopItemId, ShopStock, SHOP_ITEMS, SHOP_ITEM_IDS, SHOP_SLOTS, MAX_SHOP_PRICE_STEPS, buyPermanent, buyTemporary, chapterUnlocked, clone, freshSave, newRun, playerBonuses, playerColorPoints, playerRatio, playerResistance, refreshPrice, shopOffer } from './progression';
+
+import type { EquipmentId } from './builds';
+import { gearStars, enhanceGear, grantGearRewards } from './gear';
+
+function equippedStars(profile: Profile) {
+  const stars = (id: EquipmentId) => profile.build.equipment.includes(id) ? gearStars(profile,id) : 0;
+  return { red:stars('rubyLens'), green:stars('verdantRotor'), blue:stars('sapphirePrism'), white:stars('ivoryPlating'), black:stars('blackSeal'), echo:stars('echoCore') };
+}
+interface TimedBurst extends Point { at:number; kind:SkillKey; base:number; ratio:RGB; radius:number; repeats:number }
 
 export type Phase = 'lobby' | 'battle' | 'shop' | 'paused' | 'dead' | 'victory';
 export interface Point { x: number; y: number }
 export interface Player extends Point { hp: number; facing: number; slow: SlowState; attackRange: number; hitTime: number; recoil: number }
 export interface Enemy extends Point {
+  marks?: number; frozen?: number; frostHits?: number; meltReady?: number; burnTicks?: number; nextBurn?: number;
   id: number; hp: number; maxHp: number; radius: number; color: DamageColor; ratio: RGB; resistance: Resistances;
   immunity?: ColorKey;
   entering: boolean; kind: EnemyKind; attackStep: number; elite: boolean; slow: SlowState; attackClock: number; warning: number;
   chargeTime: number; chargeX: number; chargeY: number; contactClock: number; baseDamage: number; hitTime: number; recoil: number;
+  /** 第一章首领状态机：巡航 → 扇形预警 → 扇射 → 冲锋预警 → 直线冲锋（可连冲），扇射与冲锋交替。 */
+  boss?: BossBrain;
 }
+// Offsets are relative to the initial lock, shared by the warning and the volley.
+function corridorPattern(wave: number, rage: boolean) {
+  const arc = (n:number, step:number, center=0) => Array.from({length:n}, (_,i) => center+(i-(n-1)/2)*step);
+  const ring = (shift:number) => Array.from({length:12}, (_,i) => i*30+shift);
+  const plan = (name:string, rows:number[][]) => ({name, beats:rows.map(row => row.map(a => a*Math.PI/180))});
+  switch (wave) {
+    case 15: return plan('赤焰回声', [arc(3,14), rage ? arc(4,14) : [0]]);
+    case 20: return plan('翠翼合围', [[-54,-34,-18,18,34,54], arc(3,14), ...(rage ? [[-22,22]] : [])]);
+    case 30: return plan('冰棱扫掠', (rage ? [-42,-14,14,42] : [-36,0,36]).map(a => arc(3,12,a)));
+    case 40: return plan('双色交织', [arc(5,24), arc(6,24), ...(rage ? [arc(5,24)] : [])]);
+    case 50: return plan('潮汐星环', [ring(0), ring(15), ...(rage ? [arc(3,18)] : [])]);
+    case 60: return plan('暗蚀缺口', [ring(0).slice(1), ring(30).slice(1), ...(rage ? [ring(60).slice(1)] : [])]);
+    default: return plan('三相轮转', [arc(5,18), [-60,-36,-15,15,36,60], ring(0), ...(rage ? [ring(15)] : [])]);
+  }
+}
+export interface BossBrain {
+  special?: ReturnType<typeof corridorPattern>;
+  beat?: number;
+  cycles?: number;
+  dashVelocity?: number;
+  profile: CorridorBoss;
+  /** 当前或下一次预警对应的招式。 */
+  pending: 'fan' | 'dash';
+  nextDash: boolean;
+  dashesLeft: number;
+  warnTotal: number;
+  /** attackClock 降到此值以下才开始巡航移动；之上的部分是招式后摇。 */
+  idle: number;
+}
+const bossRatio = (c: DamageColor): RGB => c === 'k' ? BLACK_RATIO : SINGLE[c];
 export interface Projectile extends Point {
+  pursuit?: boolean;
   id: number; vx: number; vy: number; life: number; range: number; travelled: number; ally: boolean; base: number; ratio: RGB; bonuses: Bonuses;
   pierces?: number; hitIds?: Set<number>;
 }
@@ -58,6 +101,33 @@ const distanceSquared = (a: Point, b: Point): number => (a.x - b.x) ** 2 + (a.y 
 
 /** Simulation owns all game state. Rendering and platform APIs never participate in damage or rewards. */
 export class Game {
+  private stars: ReturnType<typeof equippedStars>;
+  private gearRng = new SeededRandom();
+  private bursts: TimedBurst[] = [];
+  private nextShield = 10;
+  private nextRift = 6;
+  private redTarget = -1;
+  private redHits = 0;
+  private shotsFired = 0;
+  private casts = 0;
+  private lastShot = -Infinity;
+  private rotorStacks = 0;
+  resonance?: Point & { at:number; mode:'burst'|'ward'|'surge'|'frost'|'void' };
+  private signalPair(p:Point, mode:NonNullable<Game['resonance']>['mode']):void {
+    // Only the visual cue is rate-limited. A volley can hit several enemies at once.
+    if(this.resonance && this.totalSeconds-this.resonance.at<.48)return;
+    this.resonance={x:p.x,y:p.y,at:this.totalSeconds,mode};
+  }
+  gearShield = 0;
+  gearOverdrive = 0;
+  upgradeGear(id: EquipmentId): boolean {
+    if (this.phase !== 'lobby' || this.hasCheckpoint || !enhanceGear(this.profile,id)) return false;
+    this.stars = equippedStars(this.profile);
+    this.activeBuild = buildEffects(this.profile.build);
+    this.cue('purchase');
+    this.revision++;
+    return true;
+  }
   profile: Profile;
   run: Run;
   phase: Phase;
@@ -128,6 +198,7 @@ export class Game {
     this.run = clone(save.checkpoint ?? newRun(this.profile.selectedChapter));
     this.lastChapter = this.run.chapter;
     this.phase = 'lobby';
+    this.stars = equippedStars(this.profile);
     this.activeBuild = buildEffects(this.profile.build);
     this.initialSeed = seed;
     this.waveSeed = new SeededRandom(seed);
@@ -137,7 +208,7 @@ export class Game {
   get modifiers() { return this.activeBuild; }
   get maxHp(): number { return RULES.playerHp + this.modifiers.maxHp; }
   get skillCooldowns(): Record<SkillKey, number> {
-    const factor = Math.max(0.5, 1 - this.modifiers.cooldownReduction);
+    const factor = Math.max(0.5, 1 - this.modifiers.cooldownReduction - (this.stars.echo ? .1 : 0));
     return { bomb: SKILLS.bomb.cooldown * factor, pulse: SKILLS.pulse.cooldown * factor };
   }
   get bonuses(): Bonuses {
@@ -180,6 +251,7 @@ export class Game {
   }
   equipBuild(item: BuildItem): boolean {
     if (this.phase !== 'lobby' || this.hasCheckpoint || !equip(this.profile, item)) return false;
+    this.stars = equippedStars(this.profile);
     this.activeBuild = buildEffects(this.profile.build); this.revision++; return true;
   }
   learnTalent(id: TalentId): boolean {
@@ -202,6 +274,8 @@ export class Game {
     return true;
   }
   private enterRun(): void {
+    this.stars = equippedStars(this.profile);
+    this.activeBuild = buildEffects(this.profile.build);
     this.clearCombat();
     this.battleFeedbackEvents = [];
     if (this.run.seed === null) {
@@ -220,6 +294,10 @@ export class Game {
     this.config = waveConfig(this.run.wave, this.run.chapter);
     this.waveTarget = waveKillQuota(this.run.wave, this.run.chapter, this.run.seed ?? 0);
     this.waveSeed.seed = (this.run.seed ?? 0) ^ Math.imul(this.run.wave, 0x9e3779b1);
+    this.resonance=undefined;
+    this.gearRng.seed = this.waveSeed.seed ^ 0x835219;
+    this.bursts = [];
+    this.redHits = 0;
     this.phase = 'battle';
     this.cue('waveStart');
     this.attackClock = 0;
@@ -382,25 +460,159 @@ export class Game {
   }
   cast(key: SkillKey): boolean {
     if (this.phase !== 'battle' || this.run.skills[key] <= 0 || this.cooldowns[key] > 0) return false;
+    if (!this.executeSkill(key, false)) return false;
+    this.cooldowns[key] = this.skillCooldowns[key];
+    this.stats.skills++;
+    if (this.stars.echo === 3 && ++this.casts % 3 === 0) {
+      const other = key === 'bomb' ? 'pulse' : 'bomb';
+      if (this.run.skills[other]) this.executeSkill(other, true);
+    }
+    this.removeDeadAndCheckClear();
+    return true;
+  }
+  private executeSkill(key: SkillKey, free: boolean): boolean {
     const level = this.run.skills[key], permanent = this.profile.skills[key];
     const radius = key === 'bomb' ? 115 + level * 12 + permanent * 4 : SKILLS.pulse.range + (level - 1) * 14 + permanent * 4;
     const target = this.nearestEnemyInRange(this.player, key === 'bomb' ? SKILLS.bomb.range : radius);
-    if (!target) return false;
+    if (!target && !free) return false;
     const ratio = this.ratio;
     const base = SKILLS[key].baseDamage * (1 + 0.28 * (level - 1)) * (1 + permanent * 0.12) * (1 + this.modifiers.skillDamage);
-    const origin = key === 'bomb' ? { x: target.x, y: target.y } : { x: this.player.x, y: this.player.y };
-    this.stats.skills++;
-    this.cooldowns[key] = this.skillCooldowns[key];
+    const origin = key === 'bomb' && target ? target : this.player;
+    const {x,y} = origin, s = this.stars;
     this.cue(key === 'bomb' ? 'skillBomb' : 'skillPulse');
-    this.addEffect({ ...origin, kind: key === 'bomb' ? 'bomb' : 'pulse', radius, ratio, life: 0.55, duration: 0.55 });
-    const targets = this.enemies.filter(e => e.hp > 0 && distanceSquared(e, origin) <= (radius + e.radius) ** 2);
-    for (const enemy of targets) this.hitEnemy(enemy, base, ratio, this.bonuses);
-    this.removeDeadAndCheckClear();
+    this.addEffect({ x,y,kind:key,radius,ratio,life:.55,duration:.55 });
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || distanceSquared(e,origin) > (radius+e.radius)**2) continue;
+      const marks = s.black && s.echo ? e.marks ?? 0 : 0;
+      const before = e.hp;
+      this.hitEnemy(e,base*(1+.2*marks),ratio,this.bonuses);
+      if (e.hp < before) {
+        if (marks) { e.marks = 0; this.signalPair(e,'void'); }
+        if (s.blue && s.echo) { this.freeze(e); this.signalPair(e,'frost'); }
+      }
+    }
+    if(s.echo && s.white && this.gearShield<this.maxHp*.3)this.signalPair(this.player,'ward');
+    if(s.echo && s.red && key==='bomb')this.signalPair(origin,'burst');
+    if (s.echo && s.white) this.restoreShield(.08);
+    if (s.echo >= 2) this.bursts.push({x,y,kind:key,radius,ratio,base:base*.4,at:this.totalSeconds+.45,repeats:1});
+    if (s.echo && s.red && key==='bomb') this.bursts.push({x,y,kind:key,radius:radius*.7,ratio,base:base*.35,at:this.totalSeconds+.2,repeats:1});
     return true;
+  }
+  // Secondary damage never emits a primary hit or cast event.
+  private burst(origin: Point, radius: number, base: number, ratio: RGB, kind: SkillKey, after?: (e:Enemy)=>void): void {
+    this.addEffect({x:origin.x,y:origin.y,radius,ratio,kind,life:.32,duration:.32});
+    for (const e of this.enemies) {
+      if (e.hp<=0 || distanceSquared(e,origin)>(radius+e.radius)**2) continue;
+      if (base>0) this.hitEnemy(e,base,ratio,this.bonuses);
+      if (e.hp>0) after?.(e);
+    }
+  }
+  private freeze(e:Enemy):void {
+    e.frozen=1;
+    applyBlueSlow(e.slow,1,1+this.modifiers.blueSlow);
+  }
+  private ignite(e:Enemy):void {
+    if(!e.burnTicks)e.nextBurn=this.totalSeconds+.5;
+    e.burnTicks=6;
+  }
+  private mark(e:Enemy,n:number):void {
+    e.marks=Math.min(5,(e.marks??0)+n);
+    if(e.marks===5 && this.stars.black>=2){
+      e.marks=0;
+      this.burst(e,82,RULES.baseDamage*1.2,BLACK_RATIO,'bomb');
+    }
+  }
+  private restoreShield(fraction:number):void {
+    this.gearShield=Math.min(this.gearShield+this.maxHp*fraction,this.maxHp*.3);
+  }
+  private breakShield():void {
+    const s=this.stars, dark=s.black>0&&isBlack(this.ratio);
+    if(s.red || s.blue || dark)this.signalPair(this.player,s.red?'burst':s.blue?'frost':'void');
+    this.burst(this.player,160,(s.red||dark)?RULES.baseDamage*1.5:0,this.ratio,'pulse',e=>{
+      if(s.white>=2 && e.kind!=='boss'){
+        const dx=e.x-this.player.x,dy=e.y-this.player.y,len=Math.hypot(dx,dy)||1;
+        e.x+=dx/len*80;e.y+=dy/len*80;
+      }
+      if(s.blue)this.freeze(e);
+      if(dark)this.mark(e,2);
+    });
+  }
+  private gearTick(dt:number):void {
+    const s=this.stars, now=this.totalSeconds;
+    if (this.gearOverdrive > 0) {
+      this.gearOverdrive = Math.max(0, this.gearOverdrive - dt);
+      if (!this.gearOverdrive) this.rotorStacks = 0;
+    }
+    if(s.white && now>=this.nextShield){
+      this.nextShield=now+10;
+      this.gearShield=Math.max(this.gearShield,this.maxHp*.15);
+    }
+    if(s.black===3 && now>=this.nextRift && isBlack(this.ratio)){
+      const target=this.nearestEnemy(this.player);
+      if(target){
+        this.nextRift=now+6;
+        this.bursts.push({x:target.x,y:target.y,kind:'pulse',radius:114,ratio:BLACK_RATIO,base:RULES.baseDamage*.45,at:now+.5,repeats:6});
+      }
+    }
+    for(let i=this.bursts.length-1;i>=0;i--){
+      const b=this.bursts[i];
+      if(b.at>now)continue;
+      this.burst(b,b.radius,b.base,b.ratio,b.kind);
+      if(--b.repeats===0)this.bursts.splice(i,1);else b.at+=.5;
+    }
+  }
+  private rotorShot(target:Point):void {
+    const s=this.stars;
+    if(!s.green)return;
+    this.shotsFired++;
+    if(s.green>=2){
+      if(this.totalSeconds-this.lastShot>1.5)this.rotorStacks=0;
+      this.lastShot=this.totalSeconds;
+      if(this.rotorStacks<5 && ++this.rotorStacks===5 && s.green===3)this.gearOverdrive=Math.max(3,this.gearOverdrive);
+    }
+    if(s.black && isBlack(this.ratio) && this.shotsFired%5===0){
+      this.gearOverdrive=s.green===3?5:2;
+      this.signalPair(this.player,'surge');
+    }
+    const shot=(p:Point,pursuit=false)=>this.fire(this.player,p,true,RULES.baseDamage*(pursuit?.85:.55),this.ratio,RULES.bulletSpeed,this.bonuses,this.player.attackRange,pursuit);
+    if(this.shotsFired%8===0){
+      shot(this.basicAttackTarget??target,true);
+      if(s.white && this.gearShield<this.maxHp*.3)this.signalPair(this.player,'ward');
+      if(s.echo && (this.cooldowns.bomb>0 || this.cooldowns.pulse>0))this.signalPair(this.player,'surge');
+      if(s.white)this.restoreShield(.05);
+      if(s.echo)for(const key of ['bomb','pulse'] as const)this.cooldowns[key]=Math.max(0,this.cooldowns[key]-.6);
+    }
+    if(this.gearOverdrive>0)for(const a of [this.player.facing-.23,this.player.facing+.23])shot({x:this.player.x+Math.cos(a),y:this.player.y+Math.sin(a)});
+  }
+  private gearHit(e:Enemy,shot:Projectile):void {
+    const s=this.stars, dark=s.black>0&&isBlack(shot.ratio);
+    if(s.red){
+      if(this.redTarget!==e.id){this.redTarget=e.id;this.redHits=0;}
+      if(++this.redHits>=(s.green?3:5)){
+        this.redHits=0;
+        if(s.green || dark)this.signalPair(e,dark?'void':'burst');
+        this.burst(e,100,RULES.baseDamage,shot.ratio,'bomb',victim=>{
+          if(s.red>=2)this.ignite(victim);
+          if(dark)this.mark(victim,2);
+        });
+      }
+    }
+    if(s.blue && shot.pursuit)this.signalPair(e,'frost');
+    if(s.blue && shot.pursuit)this.burst(e,105,0,shot.ratio,'pulse',enemy=>applyBlueSlow(enemy.slow,1,1+this.modifiers.blueSlow));
+    if(e.hp<=0)return;
+    if(s.blue>=2 && (e.frostHits=(e.frostHits??0)+1)>=6){e.frostHits=0;this.freeze(e);}
+    if(dark && s.blue && e.slow.amount>0)this.signalPair(e,'void');
+    if(dark && ((s.blue&&e.slow.amount>0)||this.gearRng.next()<.4))this.mark(e,1);
+    if(s.blue&&s.red&&e.slow.amount>0&&this.totalSeconds>=(e.meltReady??0)){
+      this.signalPair(e,'burst');
+      e.meltReady=this.totalSeconds+1;
+      this.burst(e,88,RULES.baseDamage*.7,shot.ratio,'bomb');
+    }
   }
   private step(dt: number): void {
     this.waveSeconds += dt;
     this.totalSeconds += dt;
+    this.gearTick(dt);
     tickSlow(this.player.slow, dt);
     this.player.hitTime = Math.max(0, this.player.hitTime - dt);
     this.player.recoil = Math.max(0, this.player.recoil - dt);
@@ -432,7 +644,8 @@ export class Game {
       if (distanceSquared(target, this.player) > 0) this.player.facing = Math.atan2(target.y - this.player.y, target.x - this.player.x);
       this.player.recoil = 0.12;
       this.fire(this.player, target, true, RULES.baseDamage, this.ratio, RULES.bulletSpeed, this.bonuses, this.player.attackRange);
-      this.attackClock += 1 / (RULES.attacksPerSecond * (1 + Math.min(1, this.ratio.g * 0.4)) * (1 + this.modifiers.attackSpeed) * (1 - this.player.slow.amount));
+      this.rotorShot(target);
+      this.attackClock += 1 / (RULES.attacksPerSecond * (1 + Math.min(1, this.ratio.g * 0.4)) * (1 + this.modifiers.attackSpeed + .04*this.rotorStacks) * (1 - this.player.slow.amount));
     }
     this.attackRequest = Math.max(0, this.attackRequest - dt);
     for (const enemy of this.enemies) this.updateEnemy(enemy, dt);
@@ -467,7 +680,10 @@ export class Game {
       const immunity = elite && kind !== 'boss' && this.run.wave >= 25 ? primary : undefined;
       const strength = kind === 'boss' ? 1 : 0.9 + this.waveSeed.next() * 0.2;
       const hp = config.hp * strength * (kind === 'boss' ? 8 : elite ? 2.2 : 1);
-      this.enemies.push({ id: ++this.sequence, x, y, hp, maxHp: hp, radius: kind === 'boss' ? 40 : elite ? 26 : 18,
+      const profile = kind === 'boss' ? corridorBoss(this.run.chapter, this.run.wave) : undefined;
+      const brain: BossBrain | undefined = profile
+        ? { profile, pending: 'fan', nextDash: false, dashesLeft: 0, warnTotal: profile.fanWarn, idle: 99 } : undefined;
+      this.enemies.push({ ...(brain ? { boss: brain } : {}), id: ++this.sequence, x, y, hp, maxHp: hp, radius: kind === 'boss' ? 40 : elite ? 26 : 18,
         color, ratio: color === 'k' ? BLACK_RATIO : SINGLE[color], resistance: defense, immunity, entering: true, kind, attackStep: 0, elite,
         slow: newSlow(), attackClock: 1.5 + this.waveSeed.next() * 1.4, warning: 0, chargeTime: 0,
         chargeX: 0, chargeY: 0, contactClock: 0, hitTime: 0, recoil: 0, baseDamage: config.damage * strength * (elite ? 1.3 : 1) });
@@ -479,6 +695,16 @@ export class Game {
     tickSlow(enemy.slow, dt);
     enemy.hitTime = Math.max(0, enemy.hitTime - dt);
     enemy.recoil = Math.max(0, enemy.recoil - dt);
+    if(enemy.burnTicks && this.totalSeconds>=(enemy.nextBurn??0)){
+      this.hitEnemy(enemy,RULES.baseDamage*.22,this.ratio,this.bonuses);
+      enemy.burnTicks--;enemy.nextBurn=this.totalSeconds+.5;
+      if(enemy.hp<=0)return;
+    }
+    if(enemy.frozen){
+      enemy.frozen=Math.max(0,enemy.frozen-dt);
+      if(!enemy.frozen && this.stars.blue===3)this.burst(enemy,105,RULES.baseDamage,this.ratio,'pulse');
+      if(enemy.hp<=0 || (enemy.kind!=='boss'&&enemy.frozen>0))return;
+    }
     const config = this.config;
     const dx = this.player.x - enemy.x, dy = this.player.y - enemy.y, distance = Math.hypot(dx, dy) || 1;
     if (enemy.entering) {
@@ -487,6 +713,10 @@ export class Game {
       enemy.y += dy / distance * speed * dt;
       enemy.entering = Math.abs(enemy.x - this.player.x) > Math.min(540, this.viewportHalfWidth - 45)
         || Math.abs(enemy.y - this.player.y) > Math.min(180, this.viewportHalfHeight - 45);
+      return;
+    }
+    if (enemy.kind === 'boss' && enemy.boss) {
+      this.updateCorridorBoss(enemy, enemy.boss, dx, dy, distance, dt);
       return;
     }
     if (enemy.kind === 'boss') {
@@ -547,13 +777,96 @@ export class Game {
       if(enemy.attackClock<=0){enemy.chargeX=dx/distance;enemy.chargeY=dy/distance;enemy.warning=0.65;}
     }
   }
+  private updateCorridorBoss(enemy: Enemy, brain: BossBrain, dx: number, dy: number, distance: number, dt: number): void {
+    const p = brain.profile, enraged = enemy.hp < enemy.maxHp / 2, slowFactor = 1 - enemy.slow.amount;
+    enemy.contactClock = Math.max(0, enemy.contactClock - dt);
+    if (enemy.chargeTime > 0) {
+      const previous = { x: enemy.x, y: enemy.y }, step = Math.min(enemy.chargeTime, dt);
+      const speed = brain.dashVelocity ?? p.dashSpeed;
+      enemy.x += enemy.chargeX * speed * step;
+      enemy.y += enemy.chargeY * speed * step;
+      enemy.chargeTime = Math.max(0, enemy.chargeTime - dt);
+      if (enemy.contactClock === 0 && segmentDistanceSquared(this.player, previous, enemy) < (enemy.radius + RULES.playerRadius) ** 2) {
+        this.hitPlayer(enemy.baseDamage, bossRatio(p.colors[p.colors.length - 1]), noBonuses(), true); enemy.contactClock = 0.8;
+      }
+      if (enemy.chargeTime === 0) {
+        brain.dashesLeft--;
+        if (brain.dashesLeft > 0) this.startBossWarning(enemy, brain, 'dash', enraged);
+        else { brain.nextDash = false; brain.idle = enraged ? 0.5 : 0.9; enemy.attackClock = 0.75 + brain.idle; }
+      }
+      return;
+    }
+    if (enemy.warning > 0) {
+      // 预警前段持续追踪，最后一段定格方向，留出躲避窗口。
+      if (!brain.special && enemy.warning > brain.warnTotal * (brain.pending === 'fan' ? 0.25 : 0.3)) this.aimBoss(enemy);
+      enemy.warning = Math.max(0, enemy.warning - dt);
+      if (enemy.warning === 0) {
+        enemy.attackStep++;
+        if (brain.pending === 'fan') {
+          if (brain.special) {
+            const beat = brain.beat ?? 0;
+            const tint = bossRatio(p.colors[beat % p.colors.length]);
+            for (const offset of brain.special.beats[beat]) {
+              const a = Math.atan2(enemy.chargeY,enemy.chargeX) + offset;
+              this.fire(enemy, {x:enemy.x+100*Math.cos(a),y:enemy.y+100*Math.sin(a)}, false,
+                enemy.baseDamage*0.52, tint, this.config.projectileSpeed*0.72, noBonuses());
+            }
+            if (beat+1 < brain.special.beats.length) {
+              brain.beat = beat+1;
+              enemy.warning = brain.warnTotal = enraged ? 0.46 : 0.6;
+              return;
+            }
+            brain.special = undefined;
+          } else this.fireBossVolley(enemy, this.config.projectileSpeed * 0.8);
+          brain.nextDash = true;
+          brain.idle = enraged ? 0.5 : 0.9; enemy.attackClock = 0.65 + brain.idle;
+        } else {
+          brain.dashVelocity = p.dashSpeed * (enraged ? 1.25 : 1);
+          enemy.chargeTime = p.dashDistance / brain.dashVelocity;
+        }
+      }
+      return;
+    }
+    if (enemy.attackClock <= brain.idle && distance > BOSS_MIN_SAFE_DISTANCE) {
+      const speed = p.moveSpeed * (enraged ? 1.25 : 1) * slowFactor;
+      enemy.x += dx / distance * speed * dt;
+      enemy.y += dy / distance * speed * dt;
+    }
+    enemy.attackClock -= dt * slowFactor;
+    if (enemy.attackClock <= 0) {
+      // 交替依据上一招实际打完的招式：扇射后接冲锋，冲锋连段后接扇射；贴脸时强制冲锋。
+      const dash = distance < BOSS_MIN_SAFE_DISTANCE || brain.nextDash;
+      if (dash) brain.dashesLeft = p.comboDashes;
+      this.startBossWarning(enemy, brain, dash ? 'dash' : 'fan', enraged);
+      if (!dash) {
+        brain.cycles = (brain.cycles ?? 0) + 1;
+        if (brain.cycles % 2 === 0 || enraged) {
+          brain.special = corridorPattern(this.run.wave, enraged);
+          brain.beat = 0;
+          enemy.warning = brain.warnTotal = enraged ? 0.85 : 1.05;
+        }
+      }
+    }
+  }
+  private startBossWarning(enemy: Enemy, brain: BossBrain, kind: 'fan' | 'dash', enraged: boolean): void {
+    brain.pending = kind;
+    brain.warnTotal = (kind === 'fan' ? brain.profile.fanWarn : brain.profile.dashWarn) * (enraged ? 0.78 : 1);
+    enemy.warning = brain.warnTotal;
+    this.aimBoss(enemy);
+  }
+  private aimBoss(enemy: Enemy): void {
+    const dx = this.player.x - enemy.x, dy = this.player.y - enemy.y, length = Math.hypot(dx, dy);
+    if (length > 0) { enemy.chargeX = dx / length; enemy.chargeY = dy / length; }
+  }
   private fireBossVolley(enemy: Enemy, speed: number): void {
     const direction = Math.atan2(enemy.chargeY, enemy.chargeX);
-    for (const offset of bossVolleyOffsets(this.run.chapter, this.run.wave, enemy.hp < enemy.maxHp / 2)) {
+    const colors = enemy.boss?.profile.colors;
+    bossVolleyOffsets(this.run.chapter, this.run.wave, enemy.hp < enemy.maxHp / 2).forEach((offset, i) => {
       const angle = direction + offset;
+      const ratio = colors ? bossRatio(colors[i % colors.length]) : enemy.ratio;
       this.fire(enemy, { x: enemy.x + Math.cos(angle) * 100, y: enemy.y + Math.sin(angle) * 100 }, false,
-        enemy.baseDamage * (this.run.chapter === 'garden' ? 0.55 : 0.75), enemy.ratio, speed, noBonuses());
-    }
+        enemy.baseDamage * (this.run.chapter === 'garden' ? 0.55 : 0.75), ratio, speed, noBonuses());
+    });
   }
   private fireFan(enemy: Enemy, count: number, spread: number, speed: number): void {
     const angle = enemy.kind === 'boss' ? Math.atan2(enemy.chargeY, enemy.chargeX) : Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
@@ -576,7 +889,7 @@ export class Game {
     }
     return nearest;
   }
-  private fire(origin: Point, target: Point, ally: boolean, base: number, ratio: RGB, speed: number, bonuses: Bonuses, range = Infinity): void {
+  private fire(origin: Point, target: Point, ally: boolean, base: number, ratio: RGB, speed: number, bonuses: Bonuses, range = Infinity, pursuit=false): void {
     if (this.projectiles.length >= 480) return;
     if (ally) this.stats.shots++;
     this.cue(ally ? 'playerShot' : 'enemyShot');
@@ -587,7 +900,7 @@ export class Game {
     this.projectiles.push({ id: ++this.sequence, x: origin.x, y: origin.y, vx: nx * speed, vy: ny * speed,
       // Enemy bullets have no timer or travel limit. Cull them beyond the active world around the player.
       life: ally ? range / speed : Infinity, range: ally ? range : Infinity, travelled: 0, ally, base, ratio: clone(ratio), bonuses: clone(bonuses),
-      pierces: ally ? projectilePierceCount(ratio) : 0 });
+      pursuit, pierces: ally ? projectilePierceCount(ratio) : 0 });
   }
   private updateProjectiles(dt: number): void {
     for (const shot of this.projectiles) {
@@ -604,7 +917,9 @@ export class Game {
         });
         targets.sort((a, b) => a.time - b.time || a.enemy.id - b.enemy.id);
         for (const { enemy } of targets) {
+          const before=enemy.hp;
           this.hitEnemy(enemy, shot.base, shot.ratio, shot.bonuses);
+          if(enemy.hp<before)this.gearHit(enemy,shot);
           if (!shot.pierces) { shot.life = 0; break; }
           (shot.hitIds ??= new Set()).add(enemy.id);
           shot.pierces--;
@@ -621,7 +936,9 @@ export class Game {
   }
   private hitEnemy(enemy: Enemy, base: number, ratio: RGB, bonuses: Bonuses, isCrit = false): void {
     if (enemy.hp <= 0) return;
-    const result = damage(base, ratio, bonuses, enemy.resistance, enemy.immunity);
+    const amp=1+(this.stars.blue&&enemy.slow.amount>0?.15:0)+(enemy.marks??0)*.02+
+      (enemy.kind==='boss'&&enemy.frozen?.1:0);
+    const result = damage(base*amp, ratio, bonuses, enemy.resistance, enemy.immunity);
     if (result.amount <= 0) {
       this.addNumber(enemy, 0, ratio, result.black);
       return;
@@ -637,6 +954,9 @@ export class Game {
     }
     this.addEffect({ x: enemy.x, y: enemy.y, kind: enemy.hp <= 0 ? 'shatter' : 'hit', radius: enemy.hp <= 0 ? 60 : 26, ratio, life: enemy.hp <= 0 ? 0.45 : 0.22, duration: enemy.hp <= 0 ? 0.45 : 0.22 });
     if (enemy.hp <= 0) {
+      if(this.stars.red===3 && enemy.burnTicks){
+        for(const other of this.enemies)if(other.hp>0&&distanceSquared(other,enemy)<130**2)this.ignite(other);
+      }
       this.stats.kills++;
       this.run.waveKills++;
       const reward = this.config.reward * (enemy.kind === 'boss' ? 15 : enemy.elite ? 3 : 1);
@@ -649,6 +969,12 @@ export class Game {
     if (this.phase !== 'battle') return;
     const result = damage(base, ratio, bonuses, this.resistance);
     result.amount *= Math.max(0.5, 1 + this.modifiers.damageTaken);
+    if(this.gearShield>0){
+      const absorbed=Math.min(this.gearShield,result.amount);
+      result.amount-=absorbed;this.gearShield-=absorbed;
+      if(this.gearShield===0)this.breakShield();
+      if(result.amount<=0)return;
+    }
     this.cue('playerHit');
     const previousHp = this.player.hp;
     this.stats.taken += Math.min(previousHp, result.amount);
@@ -658,12 +984,18 @@ export class Game {
     this.addEffect({ x: this.player.x, y: this.player.y, kind: 'hurt', radius: 42, ratio, life: 0.25, duration: 0.25 });
     applyBlueSlow(this.player.slow, ratio.b);
     this.addNumber(this.player, result.amount, ratio, result.black);
-    if (this.player.hp === 0) this.finishRun('dead', 0);
+    if(this.player.hp===0 && this.stars.white===3 && !this.run.gearRevived){
+      this.run.gearRevived=true;
+      this.player.hp=this.maxHp*.25;
+      this.queueBattleFeedback('heal');
+      if(this.run.waveKills<this.killQuota)this.saveShopProgress();
+    }else if(this.player.hp===0)this.finishRun('dead',0);
   }
   private removeDeadAndCheckClear(): void {
     this.enemies = this.enemies.filter(e => e.hp > 0);
     if (this.phase !== 'battle' || this.run.waveKills < this.killQuota) return;
     this.lastWave = { wave: this.run.wave, seconds: this.waveSeconds, coins: this.run.money - this.waveStartMoney, hp: this.player.hp, ...this.stats };
+    grantGearRewards(this.profile,this.run.chapter,this.run.wave,this.config.boss === true);
     this.run.completed = this.run.wave;
     const progress = this.profile.chapters[this.run.chapter];
     const previousChapterWave = progress.highestWave, previousHighest = this.profile.highestWave;
@@ -737,6 +1069,9 @@ export class Game {
     this.revision++;
   }
   private clearCombat(): void {
+    this.resonance=undefined;
+    this.nextShield=10; this.nextRift=6; this.bursts=[];this.lastShot=-Infinity;
+    this.redHits=this.shotsFired=this.casts=this.rotorStacks=this.gearOverdrive=this.gearShield=0;
     this.enemies = []; this.projectiles = []; this.effects = []; this.numbers = []; this.goldDrops = [];
     this.enemyDamageEvents = [];
     this.movement = { x: 0, y: 0 }; this.accumulator = 0;

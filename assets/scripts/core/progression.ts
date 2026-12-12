@@ -1,11 +1,13 @@
 import { ColorKey, COLORS, DamageColor, RGB, Resistances, normalize, resists, rgb, noBonuses, Bonuses } from './color';
 import { ChapterId, CHAPTERS, CHAPTER_IDS, CHAPTER_WAVES, TRIAL_WAVES, isChapterId } from './chapters';
-import { Build, CHARMS, CHARM_IDS, EQUIPMENT, EQUIPMENT_IDS, TALENTS, TALENT_IDS, availableTalents, buildEffects, newBuild } from './builds';
+import { Build, CHARMS, CHARM_IDS, EQUIPMENT, EQUIPMENT_IDS, GEAR_MAX_LEVEL, TALENTS, TALENT_IDS, availableTalents, buildEffects, newBuild } from './builds';
 import { RULES, SkillKey, priceAttribute, priceResistance, priceSkill, pricePermanentSkill, waveKillQuota } from './balance';
 
 export const SAVE_VERSION = 4;
 export interface ChapterProgress { highestWave: number; trialClears: number; clears: number }
 export interface Profile {
+  gearShards: number;
+  gearEssence: number;
   build: Build;
   selectedChapter: ChapterId;
   chapters: Record<ChapterId, ChapterProgress>;
@@ -19,6 +21,7 @@ export interface Profile {
   clears: number;
 }
 export interface Run {
+  gearRevived?: boolean;
   seed: number | null;
   waveKills: number;
   stock: ShopStock | null;
@@ -38,7 +41,7 @@ export interface SaveData { version: typeof SAVE_VERSION; profile: Profile; chec
 type TrialProgress = Pick<ChapterProgress, 'highestWave' | 'clears'>;
 export interface TrialSaveData {
   version: 2;
-  profile: Omit<Profile, 'build' | 'chapters'> & { chapters: Record<ChapterId, TrialProgress> };
+  profile: Omit<Profile, 'build' | 'chapters' | 'gearShards' | 'gearEssence'> & { chapters: Record<ChapterId, TrialProgress> };
   checkpoint: TrialRun | null;
 }
 interface ExpeditionSaveData { version: 3; profile: Profile; checkpoint: TrialRun | null }
@@ -49,6 +52,7 @@ export interface LegacySaveData {
 }
 const newChapterProgress = (): ChapterProgress => ({ highestWave: 0, trialClears: 0, clears: 0 });
 export const newProfile = (): Profile => ({
+  gearShards: 0, gearEssence: 0,
   build: newBuild(), selectedChapter: 'corridor',
   chapters: { corridor: newChapterProgress(), garden: newChapterProgress() },
   points: 0, attributes: rgb(), resistanceLevels: resists(), skills: { bomb: 0, pulse: 0 },
@@ -177,6 +181,12 @@ function validBuild(profile: Profile): boolean {
   const build = profile.build;
   if (!object(build) || !Array.isArray(build.equipment) || build.equipment.length !== 2
     || !Array.isArray(build.charms) || build.charms.length !== 2 || !Array.isArray(build.talents)) return false;
+  if (!integer(profile.gearShards) || !integer(profile.gearEssence) || !object(build.gearLevels)
+    || Object.keys(build.gearLevels).length !== EQUIPMENT_IDS.length) return false;
+  for (const id of EQUIPMENT_IDS) {
+    const level = build.gearLevels[id];
+    if (!integer(level, GEAR_MAX_LEVEL) || level < 1 || (level > 1 && profile.highestWave < EQUIPMENT[id].wave)) return false;
+  }
   const [first, second] = build.equipment;
   if (first !== null && first === second) return false;
   for (const id of build.equipment) {
@@ -196,6 +206,7 @@ function validBuild(profile: Profile): boolean {
 }
 
 function validRunState(run: Run, profile: Profile): boolean {
+  if (run.gearRevived !== undefined && typeof run.gearRevived !== 'boolean') return false;
   const { seed, waveKills, stock, resume } = run;
   if (!integer(waveKills) || (seed !== null && !integer(seed, 0xffffffff))) return false;
   if (seed === null) return waveKills === 0 && stock === null && resume === null;
@@ -221,11 +232,21 @@ function upgradeRun(checkpoint: TrialRun | null): Run | null {
 
 /** Legacy trial clears retain chapter access and count toward wave-15 rewards. */
 export function migrateSave(value: unknown): SaveData | null {
-  if (validateSave(value)) return clone(value);
   if (!object(value)) return null;
-  if (value.version === 3 && validChapterSave(value, 3) && validBuild(value.profile as Profile)) {
-    const expedition = clone(value) as unknown as ExpeditionSaveData;
-    return { version: SAVE_VERSION, profile: expedition.profile, checkpoint: upgradeRun(expedition.checkpoint) };
+  if (value.version === 3 || value.version === SAVE_VERSION) {
+    if (!object(value.profile) || !object(value.profile.build)) return null;
+    const save = clone(value);
+    const profile = save.profile as Profile;
+    // Pre-equipment saves lack all three fields. Do not repair partially corrupt data.
+    if (profile.gearShards === undefined && profile.gearEssence === undefined && profile.build.gearLevels === undefined) {
+      profile.gearShards = profile.gearEssence = 0;
+      profile.build.gearLevels = newBuild().gearLevels;
+    }
+    if (save.version === 3 && validChapterSave(save, 3)) {
+      save.checkpoint = upgradeRun((save as unknown as ExpeditionSaveData).checkpoint);
+      save.version = SAVE_VERSION;
+    }
+    return validateSave(save) ? save : null;
   }
   let trial: TrialSaveData;
   if (value.version === 1 && validBase(value, TRIAL_WAVES)) {
@@ -250,7 +271,7 @@ export function migrateSave(value: unknown): SaveData | null {
   });
   const save: SaveData = {
     version: SAVE_VERSION,
-    profile: { ...trial.profile, build: newBuild(), clears: 0,
+    profile: { ...trial.profile, gearShards: 0, gearEssence: 0, build: newBuild(), clears: 0,
       chapters: { corridor: progress('corridor'), garden: progress('garden') } },
     checkpoint: upgradeRun(trial.checkpoint),
   };

@@ -32,7 +32,7 @@ checkReference(scene);
 const uuids = new Set();
 const assets = files(path.join(root, 'assets'));
 for (const file of assets.filter(f => f.endsWith('.meta'))) {
-  const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const meta = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   assert.ok(Array.isArray(meta.files), `资源元数据 files 必须是数组 ${file}`);
   assert.ok(!uuids.has(meta.uuid), `UUID重复 ${file}`); uuids.add(meta.uuid);
 }

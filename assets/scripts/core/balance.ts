@@ -106,8 +106,38 @@ function expeditionWave(wave: number, chapter: ChapterId) {
   };
 }
 
+/** 第一章《残响回廊》7 位首领。形态与配色来自 ui/第一章《残响回廊》7 大 Boss 设计稿；
+ * colors 依次染给外层 / 中层 / 内核，混色首领的扇射子弹按序号轮换颜色。 */
+export interface CorridorBoss {
+  colors: readonly DamageColor[];
+  sides: readonly [number, number, number];
+  moveSpeed: number;
+  fanCount: number; fanSpreadDeg: number; fanWarn: number;
+  dashSpeed: number; dashWarn: number; dashDistance: number; comboDashes: number;
+}
+/** 离玩家小于此距离时跳过扇射，强制冲锋拉开身位。 */
+export const BOSS_MIN_SAFE_DISTANCE = 190;
+export const BOSS_TINT: Record<DamageColor, string> = { r: '#FF3B5C', g: '#2EE68A', b: '#3B82F6', k: '#8B5CF6' };
+export const CORRIDOR_BOSSES: Readonly<Record<number, CorridorBoss>> = {
+  15: { colors: ['r'], sides: [6, 6, 6], moveSpeed: 40, fanCount: 5, fanSpreadDeg: 44, fanWarn: 1.0, dashSpeed: 360, dashWarn: 1.0, dashDistance: 300, comboDashes: 1 },
+  20: { colors: ['g'], sides: [3, 6, 6], moveSpeed: 48, fanCount: 5, fanSpreadDeg: 55, fanWarn: 0.95, dashSpeed: 400, dashWarn: 0.95, dashDistance: 340, comboDashes: 1 },
+  30: { colors: ['b'], sides: [3, 6, 6], moveSpeed: 44, fanCount: 5, fanSpreadDeg: 70, fanWarn: 0.95, dashSpeed: 380, dashWarn: 0.9, dashDistance: 360, comboDashes: 2 },
+  40: { colors: ['r', 'g'], sides: [6, 6, 6], moveSpeed: 52, fanCount: 6, fanSpreadDeg: 80, fanWarn: 0.9, dashSpeed: 440, dashWarn: 0.85, dashDistance: 380, comboDashes: 2 },
+  50: { colors: ['b', 'g'], sides: [8, 6, 6], moveSpeed: 54, fanCount: 7, fanSpreadDeg: 90, fanWarn: 0.85, dashSpeed: 460, dashWarn: 0.85, dashDistance: 400, comboDashes: 2 },
+  60: { colors: ['k'], sides: [6, 6, 6], moveSpeed: 56, fanCount: 7, fanSpreadDeg: 100, fanWarn: 0.8, dashSpeed: 500, dashWarn: 0.8, dashDistance: 420, comboDashes: 2 },
+  70: { colors: ['r', 'g', 'b'], sides: [6, 3, 6], moveSpeed: 60, fanCount: 7, fanSpreadDeg: 110, fanWarn: 0.8, dashSpeed: 520, dashWarn: 0.75, dashDistance: 440, comboDashes: 3 },
+};
+export function corridorBoss(chapter: ChapterId, wave: number): CorridorBoss | undefined {
+  return chapter === 'corridor' ? CORRIDOR_BOSSES[wave] : undefined;
+}
+
 /** Shared by the warning renderer and the actual boss shot pattern. */
 export function bossVolleyOffsets(chapter: ChapterId, wave: number, enraged: boolean): number[] {
+  const profile = corridorBoss(chapter, wave);
+  if (profile) {
+    const count = profile.fanCount + (enraged ? 2 : 0), spread = profile.fanSpreadDeg * Math.PI / 180;
+    return Array.from({ length: count }, (_, i) => count > 1 ? -spread / 2 + spread * i / (count - 1) : 0);
+  }
   const advanced = Number(wave >= 50);
   const count = (chapter === 'garden' ? (enraged ? 5 : 3) : (enraged ? 7 : 5)) + advanced * 2;
   const spacing = chapter === 'garden' ? 0.13 : 0.19;

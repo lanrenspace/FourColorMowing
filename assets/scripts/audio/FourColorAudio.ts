@@ -52,10 +52,10 @@ export class FourColorAudio extends Component {
       if (!this.unlocked) return `音频资源已就绪（${FILES.length} 个）；首次点击后启动音乐`;
       if (this.nativeBus.error) return `音频播放异常：${this.nativeBus.error}`.slice(0, 140);
       if (this.musicVolume > 0 && !this.nativeBus.musicPlaying) return '音效已启用；音乐正在启动，请在系统设置检查媒体音量';
-      return `音频正常 · 音乐${this.musicVolume > 0 ? '开启' : '已关闭'} · ${this.nativeBus.playCount} 次实际播放`;
+      return `音频正常 · 音乐${this.musicVolume > 0 ? '开启' : '已关闭'}`;
     }
     if (!this.unlocked) return '音频资源已就绪；点击游戏后启动音乐';
-    return `音频已激活 · ${this.music.playing ? '音乐播放中' : '音乐已暂停'} · ${this.nativePlays} 次音效`;
+    return `音频已激活 · ${this.music.playing ? '音乐播放中' : '音乐已暂停'}`;
   }
 
   private urlsLoaded = 0;

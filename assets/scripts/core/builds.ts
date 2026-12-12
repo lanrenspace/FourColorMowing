@@ -49,12 +49,33 @@ export const TALENTS: Record<TalentId, TalentSpec> = {
 export const TALENT_RESET_COST = 3;
 export const TALENT_MILESTONES = [15, 40, 70] as const;
 export interface Build {
+  gearLevels: Record<EquipmentId, number>;
   equipment: [EquipmentId | null, EquipmentId | null];
   charms: [CharmId | null, CharmId | null];
   talents: TalentId[];
 }
 
-export const newBuild = (): Build => ({ equipment: [null, null], charms: [null, null], talents: [] });
+export const newBuild = (): Build => ({
+  gearLevels: { rubyLens: 1, verdantRotor: 1, sapphirePrism: 1, ivoryPlating: 1, blackSeal: 1, echoCore: 1 },
+  equipment: [null, null], charms: [null, null], talents: [],
+});
+
+export const GEAR_MAX_LEVEL = 30;
+// Keep colour weights constant so upgrading cannot silently break balanced builds.
+const gearCaps: Record<EquipmentId, Modifiers> = {
+  rubyLens: { redIncrease: .30 }, verdantRotor: { attackSpeed: .25 }, sapphirePrism: { blueSlow: .50 },
+  ivoryPlating: { maxHp: 60, damageTaken: -.15 }, blackSeal: { blackIncrease: .45 },
+  echoCore: { skillDamage: .30, cooldownReduction: .15 },
+};
+export function gearEffects(id: EquipmentId, level: number): Modifiers {
+  const effects = { ...EQUIPMENT[id].effects }, caps = gearCaps[id];
+  const progress = Math.max(0, Math.min(1, (level - 1) / (GEAR_MAX_LEVEL - 1)));
+  for (const key of Object.keys(caps) as EffectKey[]) {
+    const start = effects[key]!, precision = key === 'maxHp' ? 1 : 1000;
+    effects[key] = Math.round((start + (caps[key]! - start) * progress) * precision) / precision;
+  }
+  return effects;
+}
 
 export function availableTalents(profile: Profile): number {
   const earned = CHAPTER_IDS.reduce((total, id) =>
@@ -107,7 +128,7 @@ export function buildEffects(build: Build): Record<EffectKey, number> & { colorI
     maxHp: 0, moveSpeed: 0, coinBonus: 0, blueSlow: 0, cooldownReduction: 0, blackIncrease: 0,
   };
   const sources = [
-    ...build.equipment.flatMap(id => id ? [EQUIPMENT[id]] : []),
+    ...build.equipment.flatMap(id => id ? [{ effects: gearEffects(id, build.gearLevels[id]) }] : []),
     ...build.charms.flatMap(id => id ? [CHARMS[id]] : []),
     ...build.talents.map(id => TALENTS[id]),
   ];

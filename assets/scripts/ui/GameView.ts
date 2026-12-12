@@ -1,11 +1,12 @@
 import { BlockInputEvents, builtinResMgr, Color, gfx, Graphics, Label, Layers, Node, Prefab, Sprite, SpriteFrame, Texture2D, Tween, tween, UIOpacity, UITransform, Vec3, math, resources } from 'cc';
 import { ChapterId, CHAPTERS, CHAPTER_IDS, TRIAL_WAVES } from '../core/chapters';
 import { Preferences, defaultPreferences } from '../core/preferences';
-import { RULES, COLOR_NAMES, SKILLS, SkillKey, bossVolleyOffsets, pricePermanentSkill, waveConfig } from '../core/balance';
+import { RULES, COLOR_NAMES, SKILLS, SkillKey, BOSS_TINT, bossVolleyOffsets, pricePermanentSkill, waveConfig } from '../core/balance';
 import { COLORS, ColorKey, DamageColor, RGB, displayColor, isBlack, projectilePierceCount } from '../core/color';
 import { PermanentItem, SHOP_ITEMS, ShopItemId, refreshPrice, permanentOffer, playerRatio, newRun, chapterUnlocked, shopOffer } from '../core/progression';
 import { CombatLayout, ControlRect, combatLayout, containsControl, killFillRange, lobbyLayout } from '../core/controls';
 import { Game, Point, VIEW_CENTER } from '../core/simulation';
+import { gearLevel, gearStars, gearCost, gearDescription } from '../core/gear';
 import { BuildItem, BuildSlot, CHARM_IDS, CHARMS, CharmId, EQUIPMENT_IDS, EQUIPMENT, EquipmentId, TALENT_IDS, TALENTS, TalentId, TALENT_RESET_COST, availableTalents, canEquip, canLearnTalent } from '../core/builds';
 import { CHARM_GROUPS, loadoutCard, loadoutEffectLines, loadoutItem } from './buildPresentation';
 import { NumberRoller } from './NumberRoller';
@@ -52,11 +53,37 @@ const color = (hex: string, alpha = 255): Color => {
 const ratioColor = (ratio: RGB, alpha = 255): Color => {
   const rgb = displayColor(ratio); return new Color(rgb[0], rgb[1], rgb[2], alpha);
 };
+const GEAR_PASSIVES: Record<EquipmentId, readonly [string,string,string]> = {
+  rubyLens: ['同一目标连续 5 次普攻命中引爆','爆炸附加 3 秒灼烧','灼烧目标死亡时传播火焰'],
+  verdantRotor: ['每 8 次普攻发射追击弹','连射每层攻速 +4%，最多 5 层','满层超频 3 秒，额外发射侧弹'],
+  sapphirePrism: ['对减速目标增伤 15%','命中 6 次冻结 1 秒，首领改为减速易伤','冻结结束时触发冰爆'],
+  ivoryPlating: ['每 10 秒刷新最大生命 15% 的护盾','破盾击退周围敌人','每次远征免死一次，恢复 25% 生命'],
+  blackSeal: ['黑化命中 40% 附暗蚀，每层易伤 2%','暗蚀叠满 5 层时引爆','黑化每 6 秒生成持续 3 秒的裂隙'],
+  echoCore: ['战技冷却缩短 10%','0.45 秒后回响，造成 40% 伤害','每手动施法 3 次触发另一已学战技'],
+};
+const GEAR_PAIRS: readonly [EquipmentId,EquipmentId,string,string][] = [
+  ['rubyLens','verdantRotor','熔火风暴','赤曜爆炸所需命中次数降至 3 次'],
+  ['rubyLens','sapphirePrism','冰火裂变','命中减速目标触发爆裂，每敌冷却 1 秒'],
+  ['rubyLens','ivoryPlating','炽甲反震','破盾时引发火焰爆炸'],
+  ['rubyLens','blackSeal','蚀火引线','黑化时赤曜爆炸附加 2 层暗蚀'],
+  ['rubyLens','echoCore','爆裂回响','炸弹 0.2 秒后追加小型爆炸'],
+  ['verdantRotor','sapphirePrism','极寒弹幕','追击弹附带范围减速'],
+  ['verdantRotor','ivoryPlating','生机回转','追击弹回复相当于最大生命 5% 的护盾'],
+  ['verdantRotor','blackSeal','暗影超频','黑化每 5 次普攻超频 2 秒，三星为 5 秒'],
+  ['verdantRotor','echoCore','疾速回响','追击弹使两种战技冷却各减少 0.6 秒'],
+  ['sapphirePrism','ivoryPlating','冰晶壁垒','破盾时冻结周围敌人 1 秒'],
+  ['sapphirePrism','blackSeal','霜蚀','黑化命中减速目标必定附加暗蚀'],
+  ['sapphirePrism','echoCore','霜潮','战技冻结目标 1 秒，首领改为减速易伤'],
+  ['ivoryPlating','blackSeal','暗幕','黑化破盾造成范围伤害并附加 2 层暗蚀'],
+  ['ivoryPlating','echoCore','守护共振','施放战技恢复最大生命 8% 的护盾'],
+  ['blackSeal','echoCore','虚空共鸣','战技引爆目标身上的暗蚀'],
+];
 export interface Actions {
   settings(change: Partial<Preferences>, persist?: boolean): void; previewSound(): void;
   start(): void; openShop(): void; closeShop(): void; refreshShop(): void; rebirth(): void; home(): void; abandon(): void; pause(): void; resume(): void;
   skill(key: SkillKey): void; buy(slot: number): void; upgrade(item: PermanentItem): void;
   chapter(key: ChapterId): void; mainColor(key: ColorKey): void; recover(): void; retrySave(): void;
+  upgradeGear(id: EquipmentId): void;
   equip(item: BuildItem): void; talent(id: TalentId): void; resetTalents(): void;
 }
 interface PopupLayer {
@@ -133,7 +160,6 @@ export class GameView {
     private readonly preferences: Preferences = defaultPreferences(),
     private readonly bindPopupInput: (mask: Node) => void = () => {},
   ) {
-    this.tutorial = !preferences.tutorialSeen;
     const backgroundNode = new Node('UIBackground'); backgroundNode.layer = Layers.Enum.UI_2D; root.addChild(backgroundNode);
     this.background = backgroundNode.addComponent(Sprite); this.background.sizeMode = Sprite.SizeMode.CUSTOM;
     backgroundNode.setPosition(VIEW_CENTER.x,VIEW_CENTER.y,0);
@@ -428,96 +454,296 @@ export class GameView {
     const rightX = right - width;
     this.lobbyTime = time;
     this.rect(Math.min(-this.sideSpace,viewport.left)-30,Math.min(0,viewport.bottom),Math.max(1340+2*this.sideSpace,viewport.right-viewport.left+60),Math.max(720,viewport.top)-Math.min(0,viewport.bottom),color(P.bg,74));
-    const tY = titleY - 42;
-    this.picture('title',left+width/2,tY,width*1.12,80);
-    if (!this.frames.has('title')) this.text('四色割草',left,tY,56,P.text,width,true);
-    this.text('晶核遗迹  /  PRISM EXPEDITION',left+4,tY-56,18,P.gold,width-8,true);
+    const theme=game.run.chapter==='garden'?'#79F3CA':P.cyan;
+    const tY=Math.min(627,titleY-12), moving=!this.preferences.lowEffects;
+    const clock=moving?time:0;
+    // Fade the side aisles into the original gate, leaving the altar unobscured.
+    const edge=Math.min(viewport.left,-this.sideSpace)-30;
+    const band=(left+width+50-edge)/16;
+    for(let i=0;i<16;i++){
+      const shade=color('#061422',Math.round(198*(1-(i/16)**3)));
+      this.rect(edge+i*band,viewport.bottom,band+.5,viewport.top-viewport.bottom,shade);
+      this.rect(1280-edge-(i+1)*band,viewport.bottom,band+.5,viewport.top-viewport.bottom,shade);
+    }
+    this.polygon(left+15,tY,14,4,color(theme,45),0,P.gold);
+    this.polygon(left+15,tY,6,4,theme,0);
+    this.picture('title',left+159,tY,274,65);
+    if(!this.frames.has('title'))this.text('四色割草',left+42,tY,42,P.text,width-42,true,'left',58);
+    this.text('P R I S M    E X P E D I T I O N',left+2,tY-45,15,P.gold,width,true,'left',22);
+    this.line(left,tY-73,left+width*.88,tY-73,color(theme,82),1);
+    this.currencyBadge('point',settings.x-166,settings.y+settings.width/2,148,`${game.profile.points} 永久点`,17);
     this.systemButton('settings',settings.x,settings.y,settings.width,'设置',()=>{this.settingsOpen=true;});
     this.systemButton('help',help.x,help.y,help.width,'帮助',()=>{this.help=true;});
 
     const progress = game.profile.chapters[game.run.chapter];
-    this.panel(left,262,width,140,P.cyan);
-    this.text(`远征档案  /  第 ${game.chapter.number} 章`,left+18,380,16,P.cyan,width-36,true);
-    this.text(game.chapter.name,left+18,343,32,P.text,width-36,true);
-    this.text(`最高 ${progress.highestWave} / ${game.chapter.waves} 波 · 通关 ${progress.clears} 次`,left+18,306,16,P.muted,width-36);
-    const pct = Math.round(100*progress.highestWave/Math.max(1,game.chapter.waves));
-    this.bar(left+18,282,width-36-62,5,progress.highestWave/game.chapter.waves,P.cyan);
-    this.text(`${pct}%`,left+width-74,285,16,P.cyan,56,true,'right');
-    const half = (width - 12) / 2;
-    this.button(left,187,half,48,'选择章节  ›',()=>{this.chapterOpen=true;this.chapterPick=null;},P.line,true,false,17);
-    this.button(left+half+12,187,half,48,`${COLOR_NAMES[game.profile.mainColor]}色晶核 ◇`,()=>{this.colorOpen=true;},HEX[game.profile.mainColor],true,false,17);
+    const high=progress.highestWave,waves=game.chapter.waves;
+    const bosses=this.lobbyBosses(game);
+    const nextBoss=bosses.find(n=>n>high);
+    this.polygon(left+7,472,6,4,theme,0);
+    this.text(`CHAPTER   ${String(game.chapter.number).padStart(2,'0')}`,left+26,472,18,theme,width-26,true);
+    this.text(game.chapter.name,left,416,50,P.text,width,true,'left',68);
+    this.text(`最高纪录   ${high} / ${waves} 波`,left,354,19,P.text,width-78,true);
+    this.text(`${Math.round(100*high/waves)}%`,left+width-76,354,21,theme,76,true,'right');
+    this.bar(left+5,319,width-10,5,high/waves,theme);
+    for(const wave of bosses)this.polygon(left+5+(width-10)*wave/waves,321,6,4,wave<=high?P.gold:'#122B40',0,wave===nextBoss?theme:'#819BA9');
+    this.bevel(left,224,204,54,'#142F41','#518798',10);
+    this.text('选择章节   ›',left,251,20,P.text,204,true,'center');
+    this.boxes.push({x:left,y:224,w:204,h:54,enabled:true,action:()=>{this.chapterOpen=true;this.chapterPick=null;}});
+    const goalY=bottom+62;
+    this.line(left,goalY-48,left,goalY+49,P.gold,3);
+    this.text(nextBoss?'下一目标':'章节完成',left+19,goalY+32,17,P.gold,width-20,true);
+    this.text(nextBoss?`第 ${nextBoss} 波 · 首领挑战`:`已通关 ${progress.clears} 次`,left+19,goalY,22,P.text,width-20,true);
+    const reward=EQUIPMENT_IDS.find(id=>EQUIPMENT[id].wave===nextBoss && game.profile.highestWave<EQUIPMENT[id].wave);
+    this.text(!nextBoss?'全部首领已击败':reward?`解锁装备 · ${EQUIPMENT[reward].name}`:'首通额外获得 5 回响精华',left+19,goalY-33,16,P.muted,width-20);
 
-    this.panel(rightX,200,width,269,P.cyan);
-    this.text('觉醒与构筑',rightX+16,443,22,P.gold,width-136,true);
-    this.currencyBadge('point',right-124,443,108,`${game.profile.points} 点`,17);
-    this.button(rightX+14,370,width-28,46,'永久成长  ›',()=>{this.growthOpen=true;},P.gold);
-    this.button(rightX+14,311,width-28,46,'装备 / 符咒 / 天赋  ›',()=>{this.buildOpen=true;},P.cyan,true,false,18);
-    this.ratioBar(game.ratio,rightX+18,269,width-36,true);
-    this.text('弹色随加点 · 三色等比变黑',rightX+16,220,15,P.muted,width-32,false,'center');
+    const [a,b]=game.profile.build.equipment;
+    const linked=a&&b&&gearStars(game.profile,a)>0&&gearStars(game.profile,b)>0;
+    const ratio=game.ratio,black=isBlack(ratio);
+    const primary=COLORS.reduce((p,c)=>ratio[c]>ratio[p]?c:p);
+    const hues=['#FF7080','#60E5AB','#76ABFF','#FFF1CE','#C38EFF','#FFC65A'];
+    const orbit=linked?[hues[EQUIPMENT_IDS.indexOf(a)],hues[EQUIPMENT_IDS.indexOf(b)]]:[black?'#BC8CFF':HEX[primary],theme];
+    this.lobbyOrbit(clock,orbit,black,game.run.chapter==='garden');
+    this.boxes.push({x:478,y:220,w:324,h:316,enabled:true,action:()=>{this.colorOpen=true;}});
+    const base=bottom+8;
+    this.text(linked?this.gearPairLabel(game).split(' · ')[0]:`${COLOR_NAMES[game.profile.mainColor]}色晶核  ›`,470,base+99,21,P.gold,340,true,'center',28);
+    this.text(linked?`${EQUIPMENT[a].name} × ${EQUIPMENT[b].name}`:'初始主色',460,base+69,16,P.text,360,false,'center',22);
+    this.boxes.push({x:472,y:base+51,w:336,h:65,enabled:true,action:()=>{this.colorOpen=true;}});
+    this.ratioBar(ratio,488,base+40,304,true);
+
+    const talents=availableTalents(game.profile);
+    const canEnhance=!game.hasCheckpoint&&EQUIPMENT_IDS.some(id=>{
+      const lv=gearLevel(game.profile,id),cost=gearCost(lv);
+      return game.profile.highestWave>=EQUIPMENT[id].wave&&lv<30&&game.profile.gearShards>=cost.shards&&game.profile.gearEssence>=cost.essence;
+    });
+    const tabs=['growth','equipment','charm','talent'] as const;
+    tabs.forEach((tab,i)=>{
+      const y=bottom+450-i*82,cx=rightX+39,ink=[P.gold,'#FFAE73',theme,'#C4ACFF'][i];
+      this.rect(rightX+38,y-33,width-38,66,color('#19364B',160));
+      this.line(cx,y-33,right-6,y-33,color(ink,80),1);
+      this.polygon(cx,y,34,4,'#0A1928',0,'#557287');
+      if(i===0)this.icon('point',cx,y,38);
+      else if(i===1)this.icon('build-ivoryPlating',cx,y,43);
+      else if(i===2)this.icon('build-echoWard',cx,y,42);
+      else for(const [dx,dy] of [[0,14],[-13,-9],[13,-9],[0,0]]){
+        this.line(cx,y,cx+dx,y+dy,ink,2);this.polygon(cx+dx,y+dy,4,4,ink,0);
+      }
+      this.text(['永久成长','远征装备','战术符咒','远征天赋'][i],rightX+91,y,23,P.text,width-170,true);
+      if(!game.hasCheckpoint && ((i===0&&game.profile.points>0)||(i===1&&canEnhance)))this.polygon(right-75,y,5,4,ink,0);
+      if(i===3&&talents>0)this.text(`${talents} 点`,right-111,y,16,ink,66,true,'right');
+      this.line(right-27,y+7,right-20,y,ink,2);this.line(right-20,y,right-27,y-7,ink,2);
+      this.boxes.push({x:rightX,y:y-34,w:width,h:68,enabled:true,action:()=>{
+        if(tab==='growth'){this.growthOpen=true;return;}
+        this.gearFocus=null;this.gearHelp=false;this.loadoutFocus=null;this.buildTab=tab;this.buildOpen=true;
+      }});
+    });
     this.expeditionButton(rightX,bottom+26,width,72,game.hasCheckpoint?`继续远征 · 第 ${game.run.completed+1} 波`:'开始远征',time);
-    this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':'连续波次 · 第 15 波为试炼节点',rightX,bottom,15,P.muted,width,false,'center');
+    this.text(game.hasCheckpoint?'本局进度已保留 · 构筑暂锁定':`${game.chapter.name} · ${waves} 波`,rightX,bottom,15,P.muted,width,false,'center');
+  }
+  private readonly bossNodes=new Map<string,number[]>();
+  private lobbyBosses(game:Game):number[]{
+    const chapter=game.run.chapter;
+    let nodes=this.bossNodes.get(chapter);
+    if(!nodes){
+      nodes=[];
+      for(let n=1;n<=game.chapter.waves;n++)if(waveConfig(n,chapter).boss)nodes.push(n);
+      this.bossNodes.set(chapter,nodes);
+    }
+    return nodes;
+  }
+  private lobbyOrbit(time:number,hues:string[],black:boolean,garden:boolean):void {
+    const radius=206+Math.sin(time*1.8)*3;
+    for(let i=0;i<2;i++){
+      const start=time*(garden?.24:.18)+i*Math.PI+.3;
+      const tint=black&&i===0?'#CE94FF':hues[i];
+      for(let j=0;j<=20;j++){
+        const a=start+j*.064,x=640+radius*Math.cos(a),y=406+radius*Math.sin(a);
+        if(j)this.line(640+radius*Math.cos(a-.064),406+radius*Math.sin(a-.064),x,y,color(tint,28+j*6),1.4);
+        if(j===20||j===13)this.polygon(x,y,j===20?5:3,4,j===20?P.gold:tint,0);
+      }
+    }
+  }
+  private awakeningFrame(x:number,w:number,tint:string,cy:number,r:number):void {
+    const cx=x+w/2;
+    this.bevel(x,183,w,310,'#0B1C2E',undefined,12);
+    this.bevel(x,183,w,310,color(tint,12),color(tint,105),12);
+    this.circle(cx,cy,r,color(tint,17),true);
+    this.circle(cx,cy,r,color(tint,92),false,1.4);
+    for(const side of [-1,1])this.polygon(cx+side*(r+9),cy,3.5,4,color(tint,155),0);
+  }
+  private awakeningAction(x:number,w:number,tint:string,label:string,enabled:boolean,action:()=>void):void {
+    this.bevel(x+12,195,w-24,43,enabled?tint:'#172D3E',enabled?undefined:'#2F4659',8);
+    this.text(label,x+12,216.5,w<200?17:18,enabled?'#071829':'#9BAEBF',w-24,true,'center',25);
+    this.boxes.push({x:x+12,y:195,w:w-24,h:43,enabled,action});
   }
   private growthModal(game: Game): void {
     this.panel(48,62,390,554,P.line,false);
-    this.text('永 久 成 长',76,570,32,P.text,334,true,'center');
-    this.text('局外觉醒 / 永久保留',76,528,18,P.gold,334,false,'center');
-    this.icon('core',243,384,160);
-    this.text('晶核、战技、抗性\n强化将于下次出战生效\n本局金币不能兑换永久点',76,237,19,P.muted,334,false,'center',100);
-    this.button(76,100,334,52,'返回大厅',()=>this.dismiss(),P.line);
+    this.text('永久成长',76,570,30,P.text,154,true,'left');
+    this.text('局外觉醒 · 永久保留',230,570,17,P.gold,180,false,'right');
+    this.growthStats(game);
+    this.button(76,88,334,52,'返回大厅',()=>this.dismiss(),P.line);
     this.panel(464, 62, 768, 554, P.gold, false);
     this.icon('point', 501, 583, 34);
     this.text('晶 核 觉 醒', 530, 583, 28, P.text, 330, true);
     this.currencyBadge('point',1064,583,140,`${game.profile.points} 永久点`,17);
     this.tabs(486, 506, 720, this.upgradeTab, tab => { this.upgradeTab = tab; });
+    const palette=['#FF7182','#49E6AA','#72ADFF','#C2AFED'];
     if (this.upgradeTab === 'attribute') {
       for (let i = 0; i < 3; i++) {
-        const c = COLORS[i], x = 486 + i * 244;
-        this.card(x, 183, 232, 315, HEX[c]);
-        this.icon(c, x + 116, 432, 98);
-        this.text(['赤焰之核', '翠光之核', '苍蓝之核'][i], x + 16, 365, 25, HEX[c], 200, true, 'center');
-        this.text(`Lv. ${game.profile.attributes[c]}`, x + 18, 328, 28, P.text, 198, true, 'center');
-        this.text(`该色增伤 +${game.profile.attributes[c] * 5}%`, x + 18, 296, 18, P.muted, 198, false, 'left', 24);
-        this.text('每级增伤 +5%', x + 18, 270, 17, P.muted, 198, false, 'left', 24);
-        this.text('颜色权重 +1', x + 18, 244, 17, P.muted, 198, false, 'left', 24);
-        this.button(x + 14, 192, 204, 35, '成长 +1  /  1 点', () => this.actions.upgrade({ kind: 'attribute', color: c }), HEX[c], !game.hasCheckpoint && game.profile.points >= 1);
+        const c=COLORS[i],x=486+i*244,tint=palette[i],level=game.profile.attributes[c];
+        this.awakeningFrame(x,232,tint,432,47);
+        this.icon(c,x+116,432,92);
+        this.text(['赤焰之核','翠光之核','苍蓝之核'][i],x,363,23,tint,232,true,'center',30);
+        this.text(`Lv. ${level}`,x,328,26,P.text,232,true,'center',30);
+        this.text(`该色增伤 +${level*5}%`,x,292,18,P.text,232,false,'center',24);
+        this.text('每级增伤 +5% · 权重 +1',x,262,15,P.muted,232,false,'center',21);
+        this.awakeningAction(x,232,tint,'成长 +1  /  1 点',!game.hasCheckpoint && game.profile.points>=1,
+          ()=>this.actions.upgrade({kind:'attribute',color:c}));
       }
     } else if (this.upgradeTab === 'skill') {
       for (let i = 0; i < 2; i++) {
         const key: SkillKey = i === 0 ? 'bomb' : 'pulse', x = 486 + i * 366, level = game.profile.skills[key];
-        this.card(x, 183, 354, 315, HEX[i === 0 ? 'r' : 'g']);
-        this.icon(key, x + 177, 441, 78);
-        this.text(`${SKILLS[key].name} · 永久强化`, x + 18, 379, 24, P.text, 316, true);
-        this.text(`等级 ${level} / 10`, x + 18, 329, 28, P.text, 316);
-        this.text('每级 +12% 技能基础伤害、+4 范围\n需在局内商店购买技能后才能释放', x + 18, 278, 16, P.muted, 322, false, 'left', 52);
-        this.button(x + 16, 195, 322, 49, level >= 10 ? '已满级' : `强化    /    ${pricePermanentSkill(level)} 点`, () => this.actions.upgrade({ kind: 'skill', skill: key }), HEX[i === 0 ? 'r' : 'g'], !game.hasCheckpoint && level < 10 && game.profile.points >= pricePermanentSkill(level));
+        const tint=palette[i],cost=level<10?pricePermanentSkill(level):0;
+        this.awakeningFrame(x,354,tint,432,47);
+        this.icon(key,x+177,432,82);
+        this.text(`${SKILLS[key].name} · 永久强化`,x,363,23,tint,354,true,'center',30);
+        this.text(`等级 ${level} / 10`,x,328,24,P.text,354,true,'center',30);
+        this.text('每级基础伤害 +12% · 范围 +4',x,292,17,P.text,354,false,'center',24);
+        this.text('需在局内商店购买技能后才能释放',x,262,15,P.muted,354,false,'center',21);
+        this.awakeningAction(x,354,tint,level>=10?'已满级':`强化  /  ${cost} 点`,!game.hasCheckpoint && level<10 && game.profile.points>=cost,
+          ()=>this.actions.upgrade({kind:'skill',skill:key}));
       }
     } else {
       for (let i = 0; i < 4; i++) {
         const c: DamageColor = (['r', 'g', 'b', 'k'] as const)[i], x = 486 + i * 183;
         const offer = permanentOffer(game.profile, { kind: 'resistance', color: c });
-        this.card(x, 183, 171, 315, HEX[c]);
-        this.icon(c, x + 85, 440, 68);
-        this.text(`${COLOR_NAMES[c]}抗`, x + 14, 378, 25, HEX[c], 144, true);
-        this.text(`${game.profile.resistanceLevels[c] * 25}`, x + 14, 326, 30, P.text, 142, true);
-        this.text('每级 +25 抗性\n总抗性上限 350', x + 14, 274, 16, P.muted, 142, false, 'left', 48);
-        this.button(x + 12, 195, 147, 49, offer.capped ? '已满级' : '+25 / 2 点', () => this.actions.upgrade({ kind: 'resistance', color: c }), HEX[c], !game.hasCheckpoint && !offer.capped && game.profile.points >= 2);
+        const tint=palette[i];
+        this.awakeningFrame(x,171,tint,432,42);
+        this.icon(c,x+85.5,432,76);
+        this.text(`${COLOR_NAMES[c]}抗`,x,363,23,tint,171,true,'center',30);
+        this.text(`${game.profile.resistanceLevels[c]*25}`,x,328,27,P.text,171,true,'center',31);
+        this.text('每级抗性 +25',x,292,17,P.text,171,false,'center',24);
+        this.text('总抗性上限 350',x,262,15,P.muted,171,false,'center',21);
+        this.awakeningAction(x,171,tint,offer.capped?'已满级':'+25 / 2 点',!game.hasCheckpoint && !offer.capped && game.profile.points>=2,
+          ()=>this.actions.upgrade({kind:'resistance',color:c}));
       }
     }
     this.text('三色共鸣', 486, 151, 17, P.gold, 130, true);
     this.ratioBar(game.ratio, 615, 153, 585);
     this.text(game.hasCheckpoint ? '征战中：当前构筑已锁定，结束试炼后可继续觉醒。' : '三色均衡，唤醒黑曜之力。永久成长于下次出战生效。', 486, 111, 18, P.muted, 722);
   }
+  /** Left column of the permanent-growth popup: live totals (permanent + equipment), highlighting the section the open tab changes. */
+  private growthStats(game:Game):void {
+    const x=64,w=358,top=532,bottom=160,inner=x+18,innerW=w-36;
+    const tab=this.upgradeTab,bonus=game.bonuses,res=game.resistance,mod=game.modifiers;
+    const pct=(v:number):string=>{const r=Math.round(v*100);return `${r>0?'+':''}${r}%`;};
+    const hint=(y:number,h:number,on:boolean):void=>{if(on)this.bevel(x+8,y,w-16,h,color(P.gold,20),color(P.gold,90),8);};
+    this.bevel(x,bottom-4,w,top-bottom,'#020A13',undefined,14);
+    this.bevel(x,bottom,w,top-bottom,color('#0C1B2B',240),'#52677D',14);
+
+    const group=(y:number,title:string,active:boolean,colors:readonly DamageColor[],damage:boolean):void=>{
+      hint(y,108,active);
+      this.text(title,inner,y+87,16,active?P.gold:P.muted,innerW,true,'left',22);
+      const cw=innerW/colors.length;
+      colors.forEach((c,i)=>{
+        const cx=inner+i*cw;
+        const value=damage&&c!=='k'?pct(bonus.colorIncrease[c]):`${res[c]}`;
+        this.text(value,cx,y+53,24,HEX[c],cw,true,'center',30);
+        this.text(`${COLOR_NAMES[c]}${damage?'色':'抗'}`,cx,y+22,15,P.muted,cw,false,'center',20);
+      });
+    };
+    group(414,'三色增伤',tab==='attribute',COLORS,true);
+    group(298,'抗性 · 上限 350',tab!=='attribute'&&tab!=='skill',['r','g','b','k'],false);
+    this.line(inner,290,inner+innerW,290,color(P.gold,100),1);
+
+    hint(170,36,tab==='skill');
+    const skillText=(key:SkillKey):string=>{const lv=game.profile.skills[key];return `Lv.${lv} +${lv*12}%`;};
+    const rows:[string,string,string?][][]=[
+      [['生命',`${game.maxHp}`],['承伤',pct(mod.damageTaken),mod.damageTaken>0?'#E58F91':undefined]],
+      [['普攻速度',pct(mod.attackSpeed)],['全局增伤',pct(bonus.increase)]],
+      [[SKILLS.bomb.name,skillText('bomb')],[SKILLS.pulse.name,skillText('pulse')]],
+    ];
+    const colW=innerW/2-12;
+    rows.forEach((pair,row)=>pair.forEach((entry,col)=>{
+      const ex=inner+col*(colW+24),ey=264-row*38;
+      this.text(entry[0],ex,ey,16,P.muted,colW,false,'left',22);
+      this.text(entry[1],ex,ey,16,entry[2]??P.text,colW,true,'right',22);
+    }));
+  }
+  private drawSkillBurst(kind: SkillKey, x: number, y: number, range: number, t: number, accent: Color): void {
+    const low = this.preferences.lowEffects;
+    const fade = 1 - t;
+    const ink = (hex: string, opacity: number): Color => color(hex, Math.round(opacity * fade));
+    // Damage is immediate; mark the full footprint even before the moving front arrives.
+    this.circle(x, y, range, ink(kind === 'bomb' ? '#FF9664' : '#57FFD0', 105), false, 1.5);
+    if (kind === 'bomb') {
+      const front = range * (1 - 0.82 * fade ** 4);
+      const hot = ink('#FFF0AE', 255), ember = ink('#FF572F', 220);
+      this.circle(x, y, front, ink('#FF421E', 58), true);
+      this.circle(x, y, front, ember, false, 2 + 10 * fade ** 2);
+      this.circle(x, y, front * 0.96, hot, false, 1 + 2 * fade);
+      const flash = Math.max(0, 1 - t / 0.38);
+      if (flash > 0) this.circle(x, y, front * 0.72, color('#FFF4CA', Math.round(215 * flash)), true);
+      const count = low ? 6 : 16;
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + 0.23, dx = Math.cos(a), dy = Math.sin(a);
+        const d = front * (0.59 + (i * 7 % 11) * 0.035);
+        const tail = d * (1 - 0.74 * fade ** 2);
+        const px = x + dx * d, py = y + dy * d;
+        this.line(x + dx * tail, y + dy * tail, px, py, i % 2 ? hot : ember, 1 + 4 * fade);
+        if (!low) this.polygon(px, py, 1 + (5 + i % 4) * fade, 3, i % 3 ? hot : accent, a + t * 5);
+      }
+      return;
+    }
+
+    // Delayed echoes trail the crest, all anchored at the original cast position.
+    const front = range * (1 - 0.86 * fade ** 2);
+    this.circle(x, y, front, ink('#19F5AE', 28), true);
+    this.circle(x, y, front, ink('#00DEA8', 125), false, 4 + 13 * fade);
+    this.circle(x, y, front, ink('#D4FFF3', 255), false, 2 + 2 * fade);
+    for (let i = 1; i <= (low ? 1 : 2); i++) {
+      const delay = i * 0.16;
+      if (t <= delay) continue;
+      const p = (t - delay) / (1 - delay);
+      this.circle(x, y, range * (1 - (1 - p) ** 2), ink('#61FFCA', 220), false, 1 + 5 * fade);
+    }
+    if (low) return;
+    const mint = ink('#ACFFDE', 245);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + t * 0.85, dx = Math.cos(a), dy = Math.sin(a);
+      const tip = front * 0.94, base = front * 0.83, wing = base * 0.085;
+      for (const side of [-1, 1]) {
+        this.line(x + dx * base - dy * wing * side, y + dy * base + dx * wing * side,
+          x + dx * tip, y + dy * tip, mint, 1 + 2 * fade);
+      }
+      this.polygon(x + dx * front, y + dy * front, 2 + 4 * fade, 4, accent, a);
+    }
+  }
+
   private colorModal(game:Game):void {
-    this.panel(134,112,1012,532,P.gold);
+    this.panel(134,112,1012,532,P.gold,false);
     this.text('初 始 主 色',164,602,30,P.text,790,true);
     this.text('未获得颜色属性时，使用所选初始色',164,558,18,P.muted,790);
     this.button(1050,582,62,42,'关闭',()=>this.dismiss(),P.line);
+    const locked=game.hasCheckpoint||game.phase!=='lobby';
     for(let i=0;i<3;i++){
-      const c=COLORS[i],x=164+i*320,selected=game.profile.mainColor===c;
-      this.card(x,226,308,280,HEX[c]);this.icon(c,x+154,432,88);
-      this.text(['红 · 火力','绿 · 攻速','蓝 · 控制'][i],x+18,362,25,HEX[c],272,true,'center');
-      this.text(['提高该色伤害占比','提高普攻频率','命中降低敌人攻速'][i],x+18,316,18,P.muted,272,false,'center');
-      this.button(x+18,242,272,46,selected?'当前主色':'选择此色',()=>this.actions.mainColor(c),HEX[c],!game.hasCheckpoint,selected);
+      const c=COLORS[i],x=164+i*322,selected=game.profile.mainColor===c;
+      const tint=['#FF7182','#49E6AA','#72ADFF'][i],cx=x+152,cy=444;
+      this.bevel(x,218,304,298,'#0B1C2E',undefined,14);
+      this.bevel(x,218,304,298,color(HEX[c],selected?36:10),selected?tint:'#30485E',14);
+      this.circle(cx,cy,55,color(tint,selected?28:13),true);
+      this.circle(cx,cy,55,color(tint,selected?165:65),false,1.5);
+      for(const side of [-1,1])this.polygon(cx+side*64,cy,4,4,color(tint,selected?235:125),0);
+      this.icon(c,cx,cy,selected?110:100);
+      this.text(['红 · 火力','绿 · 攻速','蓝 · 控制'][i],x+12,362,25,tint,280,true,'center',32);
+      this.text(['提高该色伤害占比','提高普攻频率','命中降低敌人攻速'][i],x+12,324,18,P.muted,280,false,'center',26);
+      const ink=selected?'#071829':locked?P.muted:tint;
+      this.bevel(x+22,237,260,48,selected?tint:color(tint,locked?9:30),undefined,8);
+      if(selected){
+        this.line(cx-50,261,cx-45,256,ink,3);
+        this.line(cx-45,256,cx-35,267,ink,3);
+      }
+      this.text(selected?'当前主色':locked?'远征锁定':'选择此色',x+22+(selected?12:0),261,19,ink,260,true,'center',26);
+      this.boxes.push({x,y:218,w:304,h:298,enabled:!locked&&!selected,action:()=>this.actions.mainColor(c)});
     }
     this.text(game.hasCheckpoint?'进行中的远征已锁定初始色。':'加点或装备提供颜色属性后，攻击只按实际三色属性配比。',164,170,18,P.muted,948,false,'center');
   }
@@ -605,60 +831,162 @@ export class GameView {
     this.text('更多章节 · 敬请期待', x + 16, y + 44, 14, P.muted, w - 32, false, 'center');
     this.boxes.push({ x, y, w, h, enabled: true, action: () => { this.moreShakeAt = this.lobbyTime; } });
   }
+  private gearHelp = false;
+  private gearWallet(game:Game):void {
+    const y=622, helpX=972;
+    if(this.gearHelp){
+      this.bevel(412,595,528,54,'#091B2B','#36546B',8);
+      this.text('晶核碎片',428,634,16,P.cyan,84,true,'left',21);
+      this.text('每通过一个普通波，获得 3～6 个',524,634,16,P.text,404,false,'left',21);
+      this.text('回响精华',428,610,16,P.gold,84,true,'left',21);
+      this.text('首领波获得 1～3 个，每个首领波首通额外 +5',524,610,16,P.text,404,false,'left',21);
+    }else{
+      const badge=(x:number,shard:boolean,value:number):void=>{
+        const tint=shard?P.cyan:P.gold;
+        this.bevel(x,601,222,42,'#091B2B',color(tint,85),9);
+        const cx=x+24;
+        if(shard){
+          this.polygon(cx,y,13,4,color(tint,75),0,tint);
+          this.polygon(cx,y,7,4,tint,0);
+        }else{
+          this.polygon(cx,y,13,6,color(tint,65),Math.PI/6,tint);
+          this.circle(cx,y,6,tint,true);
+        }
+        this.text(shard?'晶核碎片':'回响精华',x+46,y,16,tint,74,true,'left',22);
+        const digits=String(value);
+        this.text(digits,x+120,y,digits.length>7?14:19,P.text,88,true,'right',24);
+      };
+      badge(484,true,game.profile.gearShards);
+      badge(718,false,game.profile.gearEssence);
+    }
+    const ink=this.gearHelp?P.gold:P.cyan;
+    this.circle(helpX,y,15,color(ink,22),true);
+    this.circle(helpX,y,15,color(ink,165),false,1.5);
+    this.text(this.gearHelp?'×':'?',helpX-16,y,21,ink,32,true,'center',26);
+    this.boxes.push({x:946,y:596,w:52,h:52,enabled:true,action:()=>{this.gearHelp=!this.gearHelp;}});
+  }
+  private gearPairLabel(game:Game):string {
+    const [a,b]=game.profile.build.equipment;
+    if(!a||!b)return '双槽各达一星可共鸣';
+    const pair=GEAR_PAIRS.find(([l,r])=>(l===a&&r===b)||(r===a&&l===b));
+    if(!pair)return '';
+    return `${pair[2]} · ${gearStars(game.profile,a)&&gearStars(game.profile,b)?'共鸣生效':'需双一星'}`;
+  }
+  private gearPage(game:Game,id:EquipmentId):void {
+    const profile=game.profile,spec=EQUIPMENT[id],unlocked=profile.highestWave>=spec.wave;
+    const level=Math.max(1,gearLevel(profile,id)),stars=unlocked?gearStars(profile,id):0;
+    const max=level>=30,locked=game.hasCheckpoint||game.phase!=='lobby';
+    const cost=max?{shards:0,essence:0}:gearCost(level);
+    const canPay=profile.gearShards>=cost.shards&&profile.gearEssence>=cost.essence;
+    this.text('装备培养',132,622,29,P.text,290,true);
+    this.gearWallet(game);
+    this.button(1012,600,140,44,'返回装备',()=>{this.gearHelp=false;this.gearFocus=null;},P.line,true,false,18);
+    this.line(132,582,1148,582,P.line,1);
+    this.bevel(130,384,514,180,'#0D2032',undefined,10);
+    this.circle(195,508,44,color(P.gold,13),true);
+    this.circle(195,508,44,color(P.gold,90),false,1.5);
+    this.icon(`build-${id}`,195,508,92,unlocked?255:140);
+    this.text(spec.name,260,531,25,P.gold,169,true,'left',32);
+    this.text(unlocked?`Lv.${level} / 30   ·   ${stars} 星`:`第 ${spec.wave} 波解锁`,430,531,17,P.text,190,true,'right',26);
+    this.bar(260,494,356,6,unlocked?level/30:0,P.gold);
+    for(let i=1;i<=3;i++)this.polygon(260+356*i/3,497,6,4,stars>=i?P.gold:'#63778A',0);
+    this.text(unlocked?'当前':'初始',150,450,16,P.muted,60,true,'left',22);
+    this.text(gearDescription(id,level),214,450,17,P.text,416,false,'left',24);
+    this.text(max?'满级':'下级',150,412,16,max?P.gold:P.cyan,60,true,'left',22);
+    this.text(max?'三星觉醒完成':gearDescription(id,level+1),214,412,17,max?P.gold:P.cyan,416,false,'left',24);
+    this.sectionLabel(132,337,510,'专属被动','突破后装配生效',P.gold);
+    GEAR_PASSIVES[id].forEach((line,i)=>{
+      const y=310-i*44,active=i<stars;
+      if(i<2)this.line(147,y-8,147,y-36,color(P.muted,75),1.5);
+      this.polygon(147,y,6,4,active?P.gold:'#47617A',0);
+      this.text(`${i+1} 星`,165,y,16,active?P.gold:P.muted,49,true,'left',22);
+      this.text(line,216,y,16,active?P.text:P.muted,428,false,'left',24);
+    });
+    this.line(662,208,662,563,color(P.muted,65),1);
+    this.sectionLabel(682,535,462,'双装共鸣','双一星 · 同时装配',P.cyan);
+    GEAR_PAIRS.filter(([a,b])=>a===id||b===id).forEach(([a,b,name,detail],i)=>{
+      const other=a===id?b:a,y=499-i*65;
+      const ready=stars>0&&gearStars(profile,other)>0;
+      const active=ready&&profile.build.equipment.includes(id)&&profile.build.equipment.includes(other);
+      if(active)this.bevel(678,y-40,472,59,color(P.cyan,20),undefined,6);
+      if(i<4)this.line(686,y-43,1144,y-43,color(P.muted,46),1);
+      this.icon(`build-${other}`,711,y-11,51,ready?255:175);
+      this.text(`${EQUIPMENT[other].name} · ${name}`,748,y,17,active?P.cyan:P.text,298,true,'left',22);
+      this.text(active?'生效中':ready?'待装配':'未激活',1046,y,15,active?P.cyan:ready?P.gold:P.muted,98,true,'right',20);
+      this.text(detail,748,y-25,15,P.muted,398,false,'left',21);
+    });
+    this.bevel(130,84,1020,102,'#091928',undefined,9);
+    const price=`晶核碎片 ${cost.shards}`+(cost.essence?`   ·   回响精华 ${cost.essence}`:'');
+    const title=!unlocked?`通关第 ${spec.wave} 波解锁`:max?'已达最高等级':`${cost.essence?'突破':'强化'}消耗    ${price}`;
+    this.text(title,156,153,19,P.text,702,true,'left',26);
+    const hint=locked?'结束当前远征后即可培养装备':'普通波掉落晶核碎片，首领波掉落回响精华，首通额外获得 5 精华';
+    this.text(hint,156,116,15,P.muted,702,false,'left',22);
+    const label=!unlocked?'未解锁':max?'已满级':locked?'远征锁定':!canPay?'材料不足':cost.essence?`突破至 ${stars+1} 星`:`强化至 Lv.${level+1}`;
+    const enabled=unlocked&&!locked&&!max&&canPay;
+    this.bevel(890,105,236,60,enabled?'#F3C668':'#192F42',enabled?'#FFE3A1':'#395266',9);
+    this.text(label,890,135,21,enabled?'#30210E':'#B0C3D4',236,true,'center',30);
+    if(enabled)this.boxes.push({x:890,y:105,w:236,h:60,enabled:true,action:()=>this.actions.upgradeGear(id)});
+  }
+  private gearFocus: EquipmentId | null = null;
   private buildModal(game: Game): void {
-    this.panel(100,58,1080,604,P.gold);
+    this.panel(100,58,1080,604,P.gold,false);
+    if(this.gearFocus){
+      this.gearPage(game,this.gearFocus);
+      return;
+    }
     const loadout=this.buildTab!=='talent';
     const category=this.buildTab==='equipment'?'远征装备':this.buildTab==='charm'?'战术符咒':'远征天赋';
-    this.text(category,132,618,30,P.text,620,true);
+    const accent=this.buildTab==='charm'?P.cyan:P.gold;
+    this.polygon(140,622,10,4,accent,0);
+    this.text(category,164,622,29,P.text,484,true);
     if(loadout){
-      this.chip(804,618,208,36,`历史最高波次 · ${game.profile.highestWave}`,P.cyan);
-      this.button(1026,618,122,40,'返回大厅',()=>this.dismiss(),P.line,true,false,20);
+      if(this.buildTab==='equipment')this.gearWallet(game);
+      this.button(1036,602,112,40,'关闭',()=>this.dismiss(),P.line,true,false,18);
     }else this.text(game.hasCheckpoint?'远征进行中 · 构筑已锁定':'固定效果 · 无随机品质或词条',674,618,18,P.muted,470,false,'right');
-    const tabY=548;
-    this.button(132,tabY,332,44,'远征装备',()=>{this.buildTab='equipment';},this.buildTab==='equipment'?P.gold:P.line,true,this.buildTab==='equipment',18);
-    this.button(474,tabY,332,44,'战术符咒',()=>{this.buildTab='charm';},this.buildTab==='charm'?P.cyan:P.line,true,this.buildTab==='charm',18);
-    this.button(816,tabY,332,44,'天赋',()=>{this.buildTab='talent';},this.buildTab==='talent'?P.gold:P.line,true,this.buildTab==='talent',18);
+    this.bevel(122,546,1036,46,'#091827',undefined,7);
+    (['equipment','charm','talent'] as const).forEach((tab,i)=>{
+      const x=122+i*346, active=tab===this.buildTab;
+      if(active){
+        this.bevel(x,546,344,46,color(accent,22),undefined,6);
+        this.line(x+96,547,x+248,547,accent,3);
+      }
+      this.text(['远征装备','战术符咒','天赋'][i],x,570,19,active?accent:P.muted,344,active,'center',26);
+      this.boxes.push({x,y:546,w:344,h:46,enabled:true,action:()=>{this.gearHelp=false;this.buildTab=tab;}});
+    });
     const locked = game.hasCheckpoint || game.phase !== 'lobby';
     if (this.buildTab === 'talent') this.talentPage(game,locked);
     else this.loadoutPage(game,locked);
   }
+  private loadoutFocus: EquipmentId | CharmId | null = null;
   private loadoutPage(game:Game,locked:boolean):void {
     const kind=this.buildTab==='charm'?'charm':'equipment';
     const tint=kind==='equipment'?'#F4C45B':'#43DFD8';
-    const ids=kind==='equipment'?EQUIPMENT_IDS:CHARM_IDS;
-    const heading=kind==='equipment'?'固定装备':'战术符咒';
-    const subtitle=kind==='equipment'?'颜色属性计入弹色配比 · 按远征波次解锁':'双槽 · 风险 / 机动 / 防护分组 · 同组互斥';
+    const ids=(kind==='equipment'?EQUIPMENT_IDS:CHARM_IDS) as readonly (EquipmentId|CharmId)[];
+    const heading=kind==='equipment'?'装备库':'符咒库';
+    const subtitle=kind==='equipment'?this.gearPairLabel(game):'同组符咒互斥';
 
-    // Compact, wide loadout rail: selected slots and item cards share the live build state.
-    this.softGlow(640,509,470,tint,7);
-    this.bevel(122,478,1036,58,'#020A13',undefined,14);
-    this.bevel(122,482,1036,54,color('#102238',245),tint,12);
-    this.bevel(126,486,1028,46,color('#0B1725',220),'#34485B',9);
-    this.loadoutSlotCards(game,kind,132,484,1016,50);
+    // Focus: the tapped item, else the item in the selected slot, else the first one.
+    const slots=(kind==='equipment'?game.profile.build.equipment:game.profile.build.charms) as readonly (EquipmentId|CharmId|null|undefined)[];
+    const slotItem=slots[this.loadoutSlot];
+    let focus:EquipmentId|CharmId=ids[0];
+    if(this.loadoutFocus&&ids.indexOf(this.loadoutFocus)>=0)focus=this.loadoutFocus;
+    else if(slotItem&&ids.indexOf(slotItem)>=0)focus=slotItem;
 
-    const effects=loadoutEffectLines(game.profile);
-    this.bevel(122,418,1036,56,color('#091725',238),'#52677D',10);
-    this.text('当前生效',138,461,13,tint,102,true,'left',18);
-    const visibleEffects=effects.map(line=>line.replace(/^当前生效：\s*/,'' )).filter(Boolean).slice(0,3);
-    if(!visibleEffects.length){
-      this.text('暂无装备 / 符咒加成',248,461,14,P.muted,872,false,'left',18);
-    }else visibleEffects.forEach((line,index)=>this.text(line,248,461-index*17,index===0?13:12,index===0?P.text:P.muted,kind==='equipment'?570:872,false,'left',18));
+    // Left column: two large slots + live effects. Right column: item grid + detail with a big action button.
+    this.sectionLabel(122,504,340,'出战槽位',`已装配 ${slots.filter(Boolean).length} / 2`,tint);
+    this.loadoutSlotCards(game,kind,122,292,340,200);
+    this.loadoutEffectsPanel(game,kind,122,92,340,188,tint);
 
-    if (kind === 'equipment') {
-      this.ratioBar(game.ratio, 840, 457, 302, true);
-      const { r, g, b } = game.colorPoints;
-      this.text(r + g + b ? `实际配点：红 ${r} / 绿 ${g} / 蓝 ${b}` : '无配点，使用初始色', 840, 426, 13, P.muted, 302);
-    }
-    this.sectionLabel(122,385,1036,heading,subtitle,tint);
-    const cardW=(1036-24)/3,cardH=132,gapX=12,rowY=[240,94];
+    this.sectionLabel(482,504,676,heading,subtitle,tint);
+    const gap=12,tileW=(676-gap*2)/3,tileH=128,rowY=[364,224];
     ids.forEach((id,index)=>{
       const row=Math.floor(index/3),column=index%3;
       const rowCount=Math.min(3,ids.length-row*3);
-      const offset=(3-rowCount)*(cardW+gapX)/2;
-      const x=122+offset+column*(cardW+gapX),y=rowY[row];
-      this.loadoutCard(game,kind,id,x,y,cardW,cardH);
+      const offset=(3-rowCount)*(tileW+gap)/2;
+      this.loadoutTile(game,kind,id,482+offset+column*(tileW+gap),rowY[row]??rowY[1],tileW,tileH,id===focus);
     });
-    this.text(locked?'远征途中不可更改构筑':'选择卡片装入当前高亮槽位；再次点击已装配卡片可卸下。',132,72,12,locked?'#E2B5A7':P.muted,1016,false,'center',18);
+    this.loadoutDetail(game,kind,focus,482,92,676,120,tint);
+    if(locked)this.text('远征进行中 · 构筑已锁定',132,75,14,P.muted,1016,false,'center',18);
   }
   private talentPage(game:Game,locked:boolean):void {
     this.text(`可用天赋点 ${availableTalents(game.profile)} / 每章首次到达 15、40、70 波各得 1 点`,132,510,18,P.gold,1008);
@@ -685,71 +1013,104 @@ export class GameView {
     this.line(x+28,y+9,x+w-28,y+9,color(tint,145),1.2);
   }
   private sectionLabel(x:number,y:number,w:number,title:string,caption:string,tint:string):void {
-    this.bevel(x,y,w,32,color('#14283B',235),tint,8);
-    this.text(title,x+12,y+17,18,tint,140,true);
-    this.text(caption,x+152,y+17,13,P.muted,w-166,false,'right',22);
+    this.line(x+2,y+6,x+2,y+25,tint,3);
+    this.text(title,x+14,y+16,18,P.text,136,true,'left',24);
+    this.text(caption,x+152,y+16,15,P.muted,w-154,false,'right',22);
   }
   private loadoutSlotCards(game:Game,kind:'equipment'|'charm',x:number,y:number,w:number,h:number):void {
     const slots=kind==='equipment'?game.profile.build.equipment:game.profile.build.charms;
     const tint=kind==='equipment'?'#F4C45B':'#43DFD8',gap=12,cardW=(w-gap)/2;
+    const canPick=!game.hasCheckpoint&&game.phase==='lobby';
     for(const slot of [0,1] as const){
       const left=x+slot*(cardW+gap),itemId=slots[slot],selected=slot===this.loadoutSlot;
       const spec=itemId?(kind==='equipment'?EQUIPMENT[itemId as EquipmentId]:CHARMS[itemId as CharmId]):null;
-      const stroke=selected?tint:'#53697A';
-      this.bevel(left,y-3,cardW,h,'#030B15',undefined,11);
-      this.bevel(left,y,cardW,h,selected?color(tint,29):color('#102033',220),stroke,10);
-      this.bevel(left+3,y+3,cardW-6,h-6,color('#091625',130),selected?tint:'#2B4052',8);
-      this.text(`槽位 ${slot+1}`,left+12,y+h-15,12,selected?tint:P.muted,58,true,'left',18);
+      const cx=left+cardW/2,cy=y+111,active=selected&&canPick;
+      this.bevel(left,y,cardW,h,active?color(tint,24):'#0C1D2E',active?tint:'#294158',10);
+      this.text(`槽位 0${slot+1}`,left+14,y+h-22,15,active?tint:P.muted,cardW-28,true,'left',20);
+      if(active)this.polygon(left+cardW-20,y+h-22,5,4,tint,0);
+      this.circle(cx,cy,48,color(active?tint:P.cyan,45),false,1);
+      this.circle(cx,cy,41,color(active?tint:P.cyan,14),true);
       if(itemId&&spec){
-        this.icon(`build-${itemId}`,left+86,y+h/2,40);
-        this.text(spec.name,left+116,y+h-16,16,P.text,cardW-212,true,'left',20);
-        this.text(spec.description,left+116,y+16,12,P.muted,cardW-212,false,'left',17);
-        if(kind==='charm')this.ribbon(left+cardW-100,y+15,86,19,tint,CHARM_GROUPS[CHARMS[itemId as CharmId].group]);
-        else this.ribbon(left+cardW-100,y+15,86,19,tint,'固定效果');
+        this.icon(`build-${itemId}`,cx,cy,90);
+        this.text(spec.name,left+8,y+44,18,P.text,cardW-16,true,'center',22);
       }else{
-        this.circle(left+85,y+h/2,15,color(tint,20),true);
-        this.circle(left+85,y+h/2,14,color(tint,180),false,1.3);
-        this.text('+',left+71,y+h/2,24,tint,28,true,'center',30);
-        this.text('空槽',left+116,y+h-16,16,P.text,cardW-212,true,'left',20);
-        this.text('选择下方卡片装配',left+116,y+16,12,P.muted,cardW-212,false,'left',17);
+        const mark=canPick?tint:'#587289';
+        this.line(cx-12,cy,cx+12,cy,mark,3);
+        if(canPick)this.line(cx,cy-12,cx,cy+12,mark,3);
+        this.text('空槽',left+8,y+44,18,P.muted,cardW-16,true,'center',22);
       }
-      this.ribbon(left+cardW-108,y+h-26,96,18,selected?tint:'#63798A',selected?'当前选择':'点击选择');
-      this.boxes.push({x:left,y,w:cardW,h,enabled:!game.hasCheckpoint&&game.phase==='lobby',action:()=>{this.loadoutSlot=slot;}});
+      const status=canPick?(active?'当前选择':'切换槽位'):(itemId?'已装配':'未装配');
+      this.text(status,left+8,y+20,14,active?tint:P.muted,cardW-16,false,'center',18);
+      this.boxes.push({x:left,y,w:cardW,h,enabled:canPick,action:()=>{this.loadoutSlot=slot;this.loadoutFocus=null;}});
     }
   }
-  private loadoutCard(game:Game,kind:'equipment'|'charm',id:EquipmentId|CharmId,x:number,y:number,w:number,h:number):void {
+  private loadoutEffectsPanel(game:Game,kind:'equipment'|'charm',x:number,y:number,w:number,h:number,tint:string):void {
+    this.bevel(x,y,w,h,'#0B1B2B',undefined,9);
+    this.text('当前生效',x+16,y+h-20,16,tint,w-32,true,'left',20);
+    this.line(x+14,y+h-38,x+w-14,y+h-38,color(tint,110),1.2);
+    const entries:string[]=[];
+    loadoutEffectLines(game.profile).forEach((line:string)=>line.replace(/^当前生效：\s*/,'').split('|').forEach((part:string)=>{const t=part.trim();if(t)entries.push(t);}));
+    if(!entries.length)this.text('暂无装备 / 符咒加成',x+16,y+h-62,14,P.muted,w-32,false,'left',18);
+    const colW=(w-32)/2,maxEntries=kind==='equipment'?6:8;
+    entries.slice(0,maxEntries).forEach((entry,i)=>{
+      const col=i%2,row=Math.floor(i/2),ex=x+16+col*colW,ey=y+h-58-row*24;
+      this.polygon(ex+5,ey,4,4,tint,Math.PI/4);
+      this.text(entry,ex+16,ey,14,P.text,colW-20,false,'left',20);
+    });
+    if(kind==='equipment'){
+      this.line(x+14,y+66,x+w-14,y+66,color(P.line,120),1);
+      this.ratioBar(game.ratio,x+16,y+50,w-32,true);
+      const {r,g,b}=game.colorPoints;
+      this.text(r+g+b?`实际配点：红 ${r} / 绿 ${g} / 蓝 ${b}`:'无配点，使用初始色',x+16,y+14,13,P.muted,w-32,false,'left',18);
+    }
+  }
+  private loadoutTile(game:Game,kind:'equipment'|'charm',id:EquipmentId|CharmId,x:number,y:number,w:number,h:number,focused:boolean):void {
     const item=loadoutItem(kind,this.loadoutSlot,id),sessionLocked=game.hasCheckpoint||game.phase!=='lobby';
     const state=loadoutCard(game.profile,item,sessionLocked);
     const tint=kind==='equipment'?'#F4C45B':'#43DFD8';
     const duplicate=state.equippedSlot>=0&&!state.active;
-    const stroke=state.conflict?'#E58F91':state.active?tint:duplicate?'#91A9BA':state.unlocked?tint:'#596979';
-    const face=state.conflict?color('#8C3948',58):state.active?color(tint,35):color('#112237',238);
-    const dim=!state.unlocked||duplicate?122:255;
-
-    // Layered cut-corner frame, porcelain edge, dark crystal inset and a large item portrait.
-    if(state.active)this.softGlow(x+w*.48,y+h*.52,w*.43,tint,14);
-    this.bevel(x,y-4,w,h,'#020812',undefined,15);
-    this.bevel(x,y,w,h,face,stroke,state.active?15:12);
-    this.bevel(x+3,y+3,w-6,h-6,color('#0A1725',125),stroke,11);
-    this.bevel(x+10,y+11,104,h-22,color(state.active?tint:'#12263A',state.active?24:185),stroke,10);
-    this.line(x+12,y+14,x+12,y+h-15,color(tint,state.active?210:75),2);
-    this.polygon(x+24,y+h-23,4,4,state.conflict?'#E58F91':tint,Math.PI/4);
-    this.polygon(x+101,y+21,4,4,state.conflict?'#E58F91':tint,Math.PI/4);
-    this.icon(`build-${id}`,x+62,y+h/2,78,dim);
-
-    const textX=x+126,textW=w-139;
-    this.text(state.spec.name,textX,y+h-22,18,state.active?tint:state.unlocked?P.text:P.muted,textW,true,'left',22);
-    this.text(state.spec.description,textX,y+h-49,13,P.muted,textW,false,'left',19);
-    const category=kind==='equipment'?'固定属性 · 不随机':`${CHARM_GROUPS[CHARMS[id as CharmId].group]}组 · 同组不可同装`;
-    this.text(category,textX,y+57,12,state.unlocked?tint:'#8997A4',textW,false,'left',18);
-    this.text(`第 ${state.spec.wave} 波解锁`,textX,y+38,12,state.unlocked?P.muted:'#9BA8B4',textW,false,'left',18);
-
-    const badgeLabel=sessionLocked?'远征锁定':state.active?'已装配':state.conflict?'同组互斥':duplicate?`已在槽 ${state.equippedSlot+1}`:state.unlocked?`装入槽 ${this.loadoutSlot+1}`:`第 ${state.spec.wave} 波解锁`;
-    const badgeTint=sessionLocked?'#8393A2':state.active?tint:state.conflict?'#E58F91':duplicate?'#91A9BA':state.unlocked?tint:'#68798A';
-    const badgeW=Math.min(textW,Math.max(90,badgeLabel.length*13+18));
-    this.ribbon(x+w-14-badgeW,y+8,badgeW,20,badgeTint,badgeLabel);
-    if(!state.unlocked)this.bevel(x+10,y+11,104,h-22,color('#050B13',82),'#6A7784',10);
-    this.boxes.push({x,y,w,h,enabled:state.enabled,action:()=>this.actions.equip(state.action)});
+    const equipped=state.active||duplicate;
+    const ink=state.conflict?'#FF9997':equipped?P.cyan:P.muted;
+    const cx=x+48,cy=y+h/2,tx=x+96,tw=w-104;
+    const face=focused?color(tint,25):equipped?'#12313D':state.unlocked?'#192F44':'#0F2031';
+    this.bevel(x,y,w,h,face,focused?tint:undefined,9);
+    if(focused)this.line(x+2,y+34,x+2,y+h-34,tint,4);
+    this.circle(cx,cy,37,color(focused?tint:P.cyan,state.unlocked?15:6),true);
+    this.icon(`build-${id}`,cx,cy,76,state.unlocked?255:125);
+    const status=!state.unlocked?`第 ${state.spec.wave} 波解锁`:state.conflict?'同组互斥':
+      equipped?`已装配 · 槽 ${state.equippedSlot+1}`:'可装配';
+    this.text(state.spec.name,tx,cy+14,18,focused?tint:state.unlocked?P.text:P.muted,tw,true,'left',24);
+    this.text(status,tx,cy-15,14,ink,tw,false,'left',20);
+    if(kind==='equipment'&&state.unlocked){
+      const key=id as EquipmentId;
+      this.text(`Lv.${gearLevel(game.profile,key)} · ${gearStars(game.profile,key)} 星`,tx,cy-40,14,tint,tw,false,'left',18);
+    }
+    if(kind==='charm'){
+      const group=CHARM_GROUPS[CHARMS[id as CharmId].group];
+      this.text(`${group}组`,tx,cy-40,13,P.muted,tw,false,'left',18);
+    }
+    this.boxes.push({x,y,w,h,enabled:true,action:()=>{this.loadoutFocus=id;}});
+  }
+  private loadoutDetail(game:Game,kind:'equipment'|'charm',id:EquipmentId|CharmId,x:number,y:number,w:number,h:number,tint:string):void {
+    const item=loadoutItem(kind,this.loadoutSlot,id),sessionLocked=game.hasCheckpoint||game.phase!=='lobby';
+    const state=loadoutCard(game.profile,item,sessionLocked);
+    const duplicate=state.equippedSlot>=0&&!state.active;
+    this.bevel(x,y,w,h,'#091928',undefined,9);
+    this.line(x+12,y+h-1,x+w-12,y+h-1,color(tint,115),1.5);
+    this.icon(`build-${id}`,x+58,y+h/2,90,state.unlocked?255:140);
+    const tx=x+116,tw=w-326;
+    this.text(state.spec.name,tx,y+89,23,state.unlocked?tint:P.muted,tw,true,'left',28);
+    const desc=kind==='equipment'?gearDescription(id as EquipmentId,Math.max(1,gearLevel(game.profile,id as EquipmentId))):state.spec.description;
+    this.text(desc,tx,y+57,16,P.text,tw,false,'left',22);
+    const meta=kind==='equipment'?'固定属性':`${CHARM_GROUPS[CHARMS[id as CharmId].group]}组 · 同组互斥`;
+    this.text(`${meta} · 第 ${state.spec.wave} 波解锁`,tx,y+27,14,P.muted,tw,false,'left',20);
+    const label=sessionLocked?'远征锁定':!state.unlocked?`第 ${state.spec.wave} 波解锁`:state.active?'卸下':state.conflict?'同组互斥':duplicate?`已在槽 ${state.equippedSlot+1}`:`装入槽位 ${this.loadoutSlot+1}`;
+    const gear=kind==='equipment', actionY=gear?y+65:y+32, actionH=gear?44:56;
+    if(state.enabled)this.button(x+w-200,actionY,184,actionH,label,()=>this.actions.equip(state.action),tint,true,true,18);
+    else this.text(label,x+w-200,actionY+actionH/2,17,P.muted,184,true,'center',24);
+    if(gear)this.button(x+w-200,y+10,184,44,state.unlocked?'装备培养  ›':'培养预览  ›',()=>{
+      this.gearHelp=false;this.gearFocus=id as EquipmentId;
+    },P.cyan,true,false,18);
   }
   private ribbon(x:number,y:number,w:number,h:number,tint:string,label:string):void {
     this.bevel(x,y-2,w,h,'#030911',undefined,5);
@@ -804,11 +1165,20 @@ export class GameView {
     this.text(`阶段 ${wave.stage} · ${wave.title}`,370,layout.bottom+26,17,P.muted,540,false,'center');
   }
   private battleWorld(game: Game, time: number, joystick: JoystickState): void {
+    const motion = this.playerMotion, t = game.totalSeconds, dt = t - motion.t;
+    if (game.phase !== 'battle' || motion.t < 0 || dt < 0 || dt > .15) {
+      motion.vx = motion.vy = 0;
+    } else if (dt > 0) {
+      motion.vx = (game.player.x - motion.x) / dt;
+      motion.vy = (game.player.y - motion.y) / dt;
+    }
+    motion.x = game.player.x; motion.y = game.player.y; motion.t = t;
     const dx = VIEW_CENTER.x - game.player.x, dy = VIEW_CENTER.y - game.player.y;
     const shown = Object.create(game) as Game;
     shown.player = { ...game.player, ...VIEW_CENTER };
     shown.enemies = game.enemies.map(e => ({ ...e, x: e.x + dx, y: e.y + dy }));
     shown.projectiles = game.projectiles.map(s => ({ ...s, x: s.x + dx, y: s.y + dy }));
+    if(game.resonance)shown.resonance={...game.resonance,x:game.resonance.x+dx,y:game.resonance.y+dy};
     shown.effects = game.effects.map(e => ({ ...e, x: e.x + dx, y: e.y + dy }));
     shown.numbers = game.numbers.map(n => ({ ...n, x: n.x + dx, y: n.y + dy }));
     this.battle(shown, joystick, time);
@@ -826,19 +1196,17 @@ export class GameView {
     for (const effect of (this.preferences.lowEffects ? game.effects.filter(e=>e.kind==='bomb'||e.kind==='pulse'||e.kind==='hurt') : game.effects)) {
       const progress = 1 - effect.life / effect.duration;
       const col = isBlack(effect.ratio) ? color('#AFB6CA', Math.floor(190 * (1 - progress))) : ratioColor(effect.ratio, Math.floor(190 * (1 - progress)));
-      const radius = effect.kind === 'bomb' || effect.kind === 'pulse' ? effect.radius * (1 - (1 - progress) ** 3) : effect.radius * progress;
-      this.circle(effect.x, effect.y, radius, col, false, effect.kind === 'pulse' ? 6 * (1-progress)+1 : 2);
       if (effect.kind === 'bomb' || effect.kind === 'pulse') {
-        this.circle(effect.x, effect.y, radius * 0.65, col, false, 3);
-        if(effect.kind==='pulse'){this.circle(effect.x,effect.y,radius*.38,color('#FFF4DE',Math.floor(100*(1-progress))),false,1.5);for(let i=0;i<8;i++){const a=i*Math.PI/4+time*0.16,inner=radius*.56,outer=radius*.77;this.line(effect.x+Math.cos(a)*inner,effect.y+Math.sin(a)*inner,effect.x+Math.cos(a)*outer,effect.y+Math.sin(a)*outer,col,2.5);}}
-        if(effect.kind==='bomb'&&progress<0.45){for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4+progress*0.8,d=radius*.58;this.polygon(effect.x+Math.cos(a)*d,effect.y+Math.sin(a)*d,5*(1-progress),4,color('#FFF4DE',Math.floor(170*(1-progress))),a);}}
-        if (progress < 0.3) this.circle(effect.x, effect.y, 24 * (1-progress/0.3), color('#FFF4DE', Math.floor(210*(1-progress/0.3))), true);
+        this.drawSkillBurst(effect.kind, effect.x, effect.y, effect.radius, progress, col);
+        continue;
       }
+      const radius = effect.radius * progress;
+      this.circle(effect.x, effect.y, radius, col, false, 2);
       if (effect.kind === 'shot') this.polygon(effect.x,effect.y,12*(1-progress),4,color('#FFF4DE',Math.floor(220*(1-progress))),Math.PI/4);
       if (effect.kind === 'hurt') {
         this.circle(effect.x,effect.y,28+progress*25,col,false,4*(1-progress)+1);
       }
-      if (effect.kind === 'hit' || effect.kind === 'shatter' || effect.kind === 'bomb') {
+      if (effect.kind === 'hit' || effect.kind === 'shatter') {
         const count=effect.kind==='hit'?6:12;
         for(let i=0;i<count;i++) {
           const a=i*Math.PI*2/count+0.3, reach=radius*(0.65+(i%3)*0.18);
@@ -849,10 +1217,35 @@ export class GameView {
         if(effect.kind==='hit')this.circle(effect.x,effect.y,7*(1-progress),color('#FFFFFF',Math.floor(220*(1-progress))),true);
       }
     }
+    this.drawResonance(game);
     for (const enemy of game.enemies) {
       const tint = HEX[enemy.color];
-      if (enemy.warning > 0) {
-        if (enemy.kind === 'charger' || (enemy.kind === 'boss' && enemy.attackStep % 2 === 1)) this.line(enemy.x, enemy.y, enemy.x + enemy.chargeX * 340, enemy.y + enemy.chargeY * 340, color('#FFD78A', 170), 12);
+      if (enemy.warning > 0 && enemy.boss) this.bossWarning(enemy.x, enemy.y, enemy.radius, enemy.chargeX, enemy.chargeY, enemy.warning, enemy.boss);
+      else if (enemy.warning > 0) {
+        if (enemy.kind === 'charger') {
+          const dx = enemy.chargeX, dy = enemy.chargeY;
+          const start = enemy.radius + 5, end = 340, half = enemy.radius;
+          const urgent = Math.max(0, 1 - enemy.warning / 0.3);
+          const edge = color('#FF995C', 140 + Math.round(85 * urgent));
+          const arrow = color('#FFE3A3', 185 + Math.round(70 * urgent));
+          const segment = (a:number, u:number, b:number, v:number, tint:Color, width:number):void => {
+            this.line(enemy.x + dx*a - dy*u, enemy.y + dy*a + dx*u,
+              enemy.x + dx*b - dy*v, enemy.y + dy*b + dx*v, tint, width);
+          };
+          segment(start,0,end,0,color('#FF693A', 26 + Math.round(24*urgent)),half*2);
+          for (const side of [-half,half]) {
+            segment(start,side,end,side,edge,1.5);
+            segment(end-16,side,end,side,arrow,3);
+          }
+          const step = (end-start)/5;
+          const phase = this.preferences.lowEffects ? 0.5 : (game.totalSeconds*2)%1;
+          for (let i=0; i<5; i++) {
+            const d = start + (i+phase)*step;
+            if (d < start+10) continue;
+            segment(d-9,-half*0.48,d,0,arrow,2.5);
+            segment(d-9,half*0.48,d,0,arrow,2.5);
+          }
+        } else if (enemy.kind === 'boss' && enemy.attackStep % 2 === 1) this.line(enemy.x, enemy.y, enemy.x + enemy.chargeX * 340, enemy.y + enemy.chargeY * 340, color('#FFD78A', 170), 12);
         else if (enemy.kind === 'fan' || enemy.kind === 'boss') {
           const angle = enemy.kind === 'boss' ? Math.atan2(enemy.chargeY,enemy.chargeX) : Math.atan2(game.player.y-enemy.y,game.player.x-enemy.x);
           const config = waveConfig(game.run.wave, game.run.chapter);
@@ -868,9 +1261,11 @@ export class GameView {
         for(let i=1;i<=3;i++)this.line(enemy.x-enemy.chargeX*i*12,enemy.y-enemy.chargeY*i*12,enemy.x-enemy.chargeX*(i*12+10),enemy.y-enemy.chargeY*(i*12+10),color(tint,130-i*30),8-i*2);
       }
       if (enemy.kind === 'boss') {
-        this.text(`${waveConfig(game.run.wave, game.run.chapter).title} · ${enemy.hp < enemy.maxHp/2 ? '狂暴阶段' : '守卫阶段'} · ${enemy.warning > 0 ? (enemy.attackStep%2 ? '冲锋预警' : game.run.chapter === 'garden' ? '折射预警' : '扇形预警') : '准备攻击'}`, 370, 553, 18, P.gold, 540, true, 'center');
+        const action = enemy.boss
+          ? (enemy.chargeTime > 0 ? '直线冲锋' : enemy.warning > 0 ? (enemy.boss.pending === 'dash' ? '冲锋预警' : '扇形预警') : '巡航')
+          : enemy.warning > 0 ? (enemy.attackStep%2 ? '冲锋预警' : game.run.chapter === 'garden' ? '折射预警' : '扇形预警') : '准备攻击';
+        this.text(`${waveConfig(game.run.wave, game.run.chapter).title} · ${enemy.hp < enemy.maxHp/2 ? '狂暴阶段' : '守卫阶段'} · ${action}`, 370, 553, 18, P.gold, 540, true, 'center');
       }
-      if (enemy.kind === 'fan') this.polygon(enemy.x, enemy.y, enemy.radius+5, 5, color(P.gold,130), 0, P.gold);
       if (enemy.elite) this.circle(enemy.x, enemy.y, enemy.radius + 6, P.gold, false, 2);
       if (enemy.color === 'k') this.circle(enemy.x, enemy.y, enemy.radius + 3, color(HEX.k,150), false, 2);
       if (enemy.immunity) this.text(`${COLOR_NAMES[enemy.immunity]}免疫`, enemy.x - 46, enemy.y + enemy.radius + 25, 14, tint, 92, true, 'center');
@@ -897,16 +1292,7 @@ export class GameView {
         this.polygon(shot.x,shot.y,7,3,tint,Math.atan2(ny,nx),black?'#ABB7CE':undefined);
       }
     }
-    const playerColor = isBlack(game.ratio) ? color('#C7CEDB') : ratioColor(game.ratio);
-    this.circle(game.player.x, game.player.y, 29, color(isBlack(game.ratio)?'#C7CEDB':this.toHex(displayColor(game.ratio)),48), false, 2);
-    this.circle(game.player.x, game.player.y, 24, playerColor, false, 2);
-    if(!this.preferences.lowEffects&&game.player.recoil>0){
-      const flash=Math.max(0,Math.sin((1-game.player.recoil/0.12)*Math.PI)),a=game.player.facing,mx=game.player.x+Math.cos(a)*31,my=game.player.y+Math.sin(a)*31;
-      this.circle(mx,my,8+flash*8,ratioColor(game.ratio,Math.floor(100+155*flash)),true);
-      const rim = isBlack(game.ratio) ? color(HEX.k,Math.floor(180*flash)) : ratioColor(game.ratio,Math.floor(180*flash));
-      this.circle(mx,my,14+flash*11,rim,false,2+flash*2);
-      for(let i=-1;i<=1;i++)this.line(mx+Math.cos(a)*flash*4,my+Math.sin(a)*flash*4,mx+Math.cos(a+i*.42)*(13+flash*14),my+Math.sin(a+i*.42)*(13+flash*14),rim,2+flash*2);
-    }
+    this.drawPlayerVisual(game, time);
     for (const number of (this.preferences.lowEffects ? [] : game.numbers)) {
       if (number.pooled && this.damageText.damageLabelPrefab) continue;
       const tint = number.black ? '#D6DAE4' : this.toHex(displayColor(number.ratio));
@@ -927,6 +1313,144 @@ export class GameView {
       this.text(game.lastMilestones.join(' · '), 260, 510, 18, P.gold, 760, true, 'center');
     }
   }
+  private playerMotion = { x: 0, y: 0, t: -1, vx: 0, vy: 0 };
+  private visualRatio: RGB | null = null;
+  private visualBlack = 0;
+  private visualTime = -1;
+
+  /** Points are local to the core; +X follows the actual aim direction. */
+  private playerFacet(x: number, y: number, angle: number, scale: number, points: readonly number[], fill: Color, edge?: Color): void {
+    const g = this.graphics, c = Math.cos(angle) * scale, s = Math.sin(angle) * scale;
+    const trace = () => {
+      for (let i = 0; i < points.length; i += 2) {
+        const px = x + points[i] * c - points[i + 1] * s, py = y + points[i] * s + points[i + 1] * c;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.close();
+    };
+    trace(); g.fillColor = fill; g.fill();
+    if (edge) { trace(); g.strokeColor = edge; g.lineWidth = 1; g.stroke(); }
+  }
+
+  private drawResonance(game:Game):void {
+    const cue=game.resonance;
+    if(!cue)return;
+    const elapsed=game.totalSeconds-cue.at;
+    if(elapsed<0 || elapsed>=.88)return;
+    const [a,b]=game.profile.build.equipment;
+    if(!a||!b)return;
+    const pair=GEAR_PAIRS.find(([l,r])=>(l===a&&r===b)||(l===b&&r===a));
+    if(!pair)return;
+    const palette:Record<EquipmentId,string>={rubyLens:'#FF586E',verdantRotor:'#41EEA3',sapphirePrism:'#62AEFF',ivoryPlating:'#FFF2C5',blackSeal:'#C592FF',echoCore:'#FFBE55'};
+    const first=palette[pair[0]],second=palette[pair[1]];
+    const low=this.preferences.lowEffects, t=Math.min(1,elapsed/.52), ease=1-(1-t)**3;
+    const {mode}=cue, follow=mode==='ward'||mode==='surge';
+    const x=follow?game.player.x:cue.x, y=follow?game.player.y:cue.y;
+    const radius=mode==='void'?68-46*ease:mode==='ward'?34+12*ease:mode==='surge'?39+10*ease:18+55*ease;
+    if(t<1){
+      const alpha=Math.round(235*(1-t*t));
+      const n=low?4:mode==='frost'||mode==='ward'?6:8;
+      for(let i=0;i<n;i++){
+        const angle=i*2*Math.PI/n+(mode==='surge'?3*t:mode==='void'?-2*t:.2);
+        const dx=Math.cos(angle),dy=Math.sin(angle),ink=color(i%2?first:second,alpha);
+        const px=x+radius*dx,py=y+radius*dy;
+        if(mode==='ward'||mode==='surge'){
+          const span=Math.PI*.75/n;
+          this.line(x+radius*Math.cos(angle-span),y+radius*Math.sin(angle-span),px,py,ink,3);
+          this.line(px,py,x+radius*Math.cos(angle+span),y+radius*Math.sin(angle+span),ink,3);
+        }else{
+          const length=mode==='burst'?24*(1-t):12;
+          this.line(px,py,px-dx*length,py-dy*length,ink,2.5);
+          if(!low)this.polygon(px,py,(mode==='frost'?6:4)*(1-t)+1,mode==='frost'?4:3,ink,angle+t);
+        }
+      }
+    }
+    // One compact cue, offset above the hero and below the boss telegraph header.
+    const opacity=Math.min(1,(.88-elapsed)/.24);
+    const cx=game.player.x,cy=game.player.y+87+(low?0:8*ease);
+    this.bevel(cx-70,cy-14,140,28,color('#071727',Math.round(205*opacity)),undefined,6);
+    this.polygon(cx-55,cy,5,4,color(first,Math.round(255*opacity)),0);
+    this.polygon(cx+55,cy,5,4,color(second,Math.round(255*opacity)),0);
+    this.text(pair[2],cx-48,cy,16,P.text,96,true,'center',22);
+  }
+
+  private drawPlayerVisual(game: Game, time: number): void {
+    const { x, y, recoil, hitTime, facing } = game.player, ratio = game.ratio;
+    const low = this.preferences.lowEffects, black = isBlack(ratio);
+    const target = game.autoAttack ? game.basicAttackTarget : null;
+    const angle = game.manualAimAngle ?? (target && (target.x !== x || target.y !== y)
+      ? Math.atan2(target.y - y, target.x - x) : facing);
+    const dt = time - this.visualTime;
+    const snap = low || !this.visualRatio || this.visualTime < 0 || dt < 0 || dt > .25;
+    this.visualTime = time;
+    const blend = snap ? 1 : 1 - Math.exp(-dt * 16);
+    this.visualRatio ??= { ...ratio };
+    for (const c of COLORS) this.visualRatio[c] += (ratio[c] - this.visualRatio[c]) * blend;
+    this.visualBlack += (Number(black) - this.visualBlack) * blend;
+    const violet = '#BE8AFF', cyan = '#C8FAFF', palette = ['#FF3B5C', '#2EE68A', '#3B82F6'];
+    // Swept plates leave the central hitbox clear, even at maximum share.
+    const shell = [10, 1, 1, 15, -9, 18, -3, 6, -3, -8, 2, -13];
+    const facet = [9, 1, 1, 14, -6, 16, 1, 7];
+    const fracture = [7, 1, 0, 6, 2, 1, -2, -5, 4, 0];
+    const prism = [12, 0, -8, 10, -5, 0, -8, -10];
+    const kick = low ? 0 : 4 * Math.max(0, Math.sin(Math.PI * recoil / .12));
+    const rgbAlpha = 1 - this.visualBlack;
+    const { vx, vy } = this.playerMotion;
+    const speed = Math.hypot(vx, vy);
+    // Motion streaks are visual only: this game has no player dash action.
+    if (!low && game.phase === 'battle' && speed >= RULES.playerSpeed * .88) {
+      for (let i = 3; i >= 1; i--) {
+        this.playerFacet(x - vx / speed * i * 15, y - vy / speed * i * 15, angle, 1 - i * .08,
+          prism, color(black ? violet : cyan, 42 - i * 9), color(black ? violet : cyan, 116 - i * 27));
+      }
+    }
+    this.circle(x, y, RULES.playerRadius, color(black ? violet : cyan, 124), false, 1.2);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * i / 2, r = RULES.playerRadius;
+      this.line(x + Math.cos(a) * (r - 2), y + Math.sin(a) * (r - 2), x + Math.cos(a) * (r + 2), y + Math.sin(a) * (r + 2), color(cyan, 145), 1);
+    }
+    const bx = x - Math.cos(angle) * kick, by = y - Math.sin(angle) * kick;
+    const pulse = low ? 1 : 1 + Math.sin(time * 8) * .035;
+    for (let i = 0; i < COLORS.length; i++) {
+      const a = angle + [2 * Math.PI / 3, 0, -2 * Math.PI / 3][i];
+      const share = this.visualRatio[COLORS[i]];
+      const size = share < 1 / 3 ? .75 + .25 * Math.max(0, (share - .15) / (1 / 3 - .15))
+        : 1 + .35 * Math.min(1, (share - 1 / 3) / (.6 - 1 / 3));
+      const reach = 20 + (size - 1) * 9;
+      if (rgbAlpha > .01) {
+        const ox = bx + Math.cos(a) * reach, oy = by + Math.sin(a) * reach, tint = palette[i];
+        this.playerFacet(ox, oy, a, size, shell, color(tint, Math.round(rgbAlpha * (115 + size * 75))), color(tint, Math.round(255 * rgbAlpha)));
+        this.playerFacet(ox, oy, a, size, facet, color('#F3FEFF', Math.round(rgbAlpha * 90)));
+      }
+      if (this.visualBlack > .01) {
+        const ox = bx + Math.cos(a) * 21 * pulse, oy = by + Math.sin(a) * 21 * pulse;
+        this.playerFacet(ox, oy, a, 1.12 * pulse, shell, color('#21182F', Math.round(255 * this.visualBlack)), color(violet, Math.round(230 * this.visualBlack)));
+        this.playerFacet(ox, oy, a, 1.12 * pulse, facet, color('#6618A5', Math.round(163 * this.visualBlack)));
+        this.playerFacet(ox, oy, a, 1.12 * pulse, fracture, color('#E3B6FF', Math.round(225 * this.visualBlack)));
+      }
+    }
+    this.playerFacet(bx, by, angle, 1, prism, color(black ? '#281B42' : '#43889A'), color(black ? violet : cyan));
+    this.playerFacet(bx, by, angle, .65, prism, color(black ? '#C27DFF' : '#EAFFFF'));
+    const nose = 47 + kick * 1.5;
+    this.playerFacet(bx + Math.cos(angle) * nose, by + Math.sin(angle) * nose, angle, 1,
+      [7, 0, -6, 8, -3, 0, -6, -8], color(black ? violet : cyan));
+    if(game.gearShield>0){
+      this.circle(x,y,35,color(P.cyan,175),false,2);
+      this.text(`护盾 ${Math.ceil(game.gearShield)}`,x-60,y-61,14,P.cyan,120,true,'center',18);
+    }
+    if(game.gearOverdrive>0)this.circle(x,y,39,color('#43F6A8',175),false,2);
+    // Screen feedback from the existing damage timer, not a damage-absorbing shield.
+    if (hitTime > 0) {
+      const f = Math.min(1, hitTime / .22);
+      this.circle(x, y, RULES.playerRadius + 3, color('#FF737D', Math.round(220 * f)), false, 2);
+      if (!low) for (let i = 0; i < 7; i++) {
+        const a = i * Math.PI * 2 / 7 + .3, r = 17 + (1 - f) * 32;
+        this.playerFacet(x + Math.cos(a) * r, y + Math.sin(a) * r, a + 1 - f, .5 + .5 * f,
+          [8, 0, 1, 4, -5, 1, 0, -4], color(i % 3 === 0 ? '#FF737D' : cyan, Math.round(204 * f)));
+      }
+    }
+  }
+
   private drawAttackGuide(game: Game): void {
     const { x, y, attackRange } = game.player;
     const angle = game.manualAimAngle;
@@ -1190,9 +1714,19 @@ export class GameView {
     if (action) this.boxes.push({x,y,w,h,action,enabled});
   }
   private shopRefreshGlyph(x: number, y: number, tint: string): void {
-    this.arcStroke(x,y,11,.82,Math.PI*2+.28,tint,2.4);
-    this.line(x+11,y+3,x+5,y+2,tint,2);
-    this.line(x+11,y+3,x+13,y-3,tint,2);
+    // Trace the long arc explicitly so angle wrapping cannot select the short gap.
+    const g = this.graphics, radius = 11, steps = 24;
+    g.strokeColor = color(tint);
+    g.lineWidth = 3;
+    g.moveTo(x + radius, y);
+    for (let i = 1; i <= steps; i++) {
+      const a = -i * (5 * Math.PI / 3) / steps;
+      g.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+    }
+    g.lineTo(x + 4, y + 3);
+    g.moveTo(x + 5.5, y + 9.53);
+    g.lineTo(x - 1, y + 11);
+    g.stroke();
   }
   private paused(game: Game): void {
     // Panel 150..570 (centred on 360). Buttons share a 16px gap and a 47px bottom margin.
@@ -1485,10 +2019,8 @@ export class GameView {
   private card(x: number, y: number, w: number, h: number, tint: string): void {
     this.bevel(x, y-4, w, h, '#02070C', undefined, 13);
     this.bevel(x, y, w, h, '#142537', '#375266', 13);
-    this.bevel(x+4, y+h-66, w-8, 62, color(tint, 22), undefined, 10);
     this.line(x+15,y+h-2,x+w-15,y+h-2,color(tint,180),2);
     this.line(x+12,y+62,x+12,y+h-18,color(tint,65),2);
-    if(h>260)this.polygon(x+w/2,y+h-67,7,4,tint,0);
     for(let i=0;i<3;i++)this.line(x+w-30+i*6,y+65,x+w-25+i*6,y+73,color(tint,100),2);
   }
   private systemButton(kind: 'settings' | 'help', x: number, y: number, size: number, label: string, action: () => void): void {
@@ -1669,12 +2201,12 @@ export class GameView {
       g.strokeColor=color('#7CE3DF',alpha);g.lineWidth=width;g.stroke();
     }
   }
-  private bevel(x:number,y:number,w:number,h:number,fill:string|Color,stroke?:string,cut=10):void {
+  private bevel(x:number,y:number,w:number,h:number,fill:string|Color,stroke?:string|Color,cut=10):void {
     if(w<=0||h<=0)return;
     cut=Math.min(cut,w/3,h/3);
     const g=this.graphics;g.moveTo(x+cut,y);g.lineTo(x+w-cut,y);g.lineTo(x+w,y+cut);g.lineTo(x+w,y+h-cut);g.lineTo(x+w-cut,y+h);g.lineTo(x+cut,y+h);g.lineTo(x,y+h-cut);g.lineTo(x,y+cut);g.close();
     g.fillColor=typeof fill==='string'?color(fill):fill;g.fill();
-    if(stroke){g.strokeColor=color(stroke);g.lineWidth=1.2;g.stroke();}
+    if(stroke){g.strokeColor=typeof stroke==='string'?color(stroke):stroke;g.lineWidth=1.2;g.stroke();}
   }
   private panel(x:number,y:number,w:number,h:number,tint:string,accent=true):void {
     this.bevel(x,y-6,w,h,'#02070D',undefined,20);
@@ -1829,6 +2361,42 @@ export class GameView {
     }
     g.close(); g.fillColor = typeof fill === 'string' ? color(fill) : fill; g.fill();
     if (stroke) { g.strokeColor = color(stroke); g.lineWidth = 2; g.stroke(); }
+  }
+  /** 第一章首领预警：扇射为渐浓扇区（外层色），冲锋为矩形通道（内核色）。 */
+  private bossWarning(x: number, y: number, radius: number, dirX: number, dirY: number, warning: number, brain: NonNullable<Game['enemies'][number]['boss']>): void {
+    const p = brain.profile, fan = brain.pending === 'fan';
+    const progress = 1 - Math.max(0, Math.min(1, warning / Math.max(0.001, brain.warnTotal)));
+    const angle = dirX || dirY ? Math.atan2(dirY, dirX) : 0, g = this.graphics;
+    if (brain.special) {
+      const beat = brain.beat ?? 0, tint = BOSS_TINT[p.colors[beat % p.colors.length]];
+      const reach = Math.max(540, Math.hypot(640-x, 360-y)+220);
+      const ray = color(tint, Math.round(95+115*progress));
+      for (const delta of brain.special.beats[beat]) {
+        const dx = Math.cos(angle+delta), dy = Math.sin(angle+delta);
+        this.line(x+dx*radius,y+dy*radius,x+dx*reach,y+dy*reach,ray,1.6);
+        const d = radius + 14 + 34*progress;
+        this.polygon(x+dx*d,y+dy*d,4,4,ray,angle+delta);
+      }
+      this.circle(x,y,radius+6+20*(1-progress),ray,false,2);
+      this.text(`${brain.special.name}  ${beat+1}/${brain.special.beats.length}`,510,525,17,P.text,260,true,'center',22);
+      return;
+    }
+    const tint = BOSS_TINT[fan ? p.colors[0] : p.colors[p.colors.length - 1]];
+    if (fan) {
+      const half = p.fanSpreadDeg * Math.PI / 360, reach = 520, steps = 24;
+      g.moveTo(x, y);
+      for (let i = 0; i <= steps; i++) {
+        const a = angle - half + half * 2 * i / steps;
+        g.lineTo(x + Math.cos(a) * reach, y + Math.sin(a) * reach);
+      }
+    } else {
+      const length = p.dashDistance + radius, w = 32, px = -Math.sin(angle) * w, py = Math.cos(angle) * w;
+      const ex = x + Math.cos(angle) * length, ey = y + Math.sin(angle) * length;
+      g.moveTo(x + px, y + py); g.lineTo(ex + px, ey + py); g.lineTo(ex - px, ey - py); g.lineTo(x - px, y - py);
+    }
+    g.close();
+    g.fillColor = color(tint, Math.round(25 + 60 * progress)); g.fill();
+    g.strokeColor = color(tint, 210); g.lineWidth = 2.5; g.stroke();
   }
   private toHex(values: readonly number[]): string { return '#' + values.map(n => n.toString(16).padStart(2, '0')).join(''); }
 }

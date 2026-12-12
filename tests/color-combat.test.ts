@@ -116,7 +116,7 @@ test('同色普攻不能伤害免疫精英，补色后可打；战技遵循同�
   assert.equal(pulse.black, true);
 });
 
-test('正式第15波刷出黑色首领，三色抗性等量并能发射黑弹', () => {
+test('正式第15波首领本体为黑色防御、三色抗性等量，扇射按设计稿打出赤晶弹', () => {
   const save = freshSave(); save.checkpoint = { ...newRun(), completed: 14, wave: 14 };
   const game = new Game(save, 41); assert.equal(game.resumeCheckpoint(), true);
   const [boss] = game.enemies;
@@ -129,5 +129,31 @@ test('正式第15波刷出黑色首领，三色抗性等量并能发射黑弹', 
   frame(game);
   const shot = game.projectiles.find(s => !s.ally);
   assert.ok(shot);
-  assert.deepEqual(displayColor(shot.ratio), [26, 26, 26]);
+  assert.deepEqual(shot.ratio, rgb(1, 0, 0));
+  assert.equal(game.projectiles.filter(s => !s.ally).length, 5);
+});
+
+test('第70波回廊终响：三色轮换扇射，扇射后下一招为冲锋', () => {
+  const save = freshSave(); save.checkpoint = { ...newRun(), completed: 69, wave: 69 };
+  const game = new Game(save, 41); assert.equal(game.resumeCheckpoint(), true);
+  const [boss] = game.enemies;
+  assert.deepEqual(boss.boss?.profile.colors, ['r', 'g', 'b']);
+  boss.entering = false; boss.warning = RULES.fixedStep;
+  frame(game);
+  const shots = game.projectiles.filter(s => !s.ally);
+  assert.equal(shots.length, 7);
+  assert.deepEqual(shots.slice(0, 3).map(s => s.ratio), [rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1)]);
+  boss.attackClock = 0; game.player.x = boss.x + 600; game.player.y = boss.y;
+  frame(game);
+  assert.equal(boss.boss?.pending, 'dash');
+  assert.ok(boss.warning > 0);
+});
+
+test('第一章首领离玩家过近时跳过扇射，强制冲锋', () => {
+  const save = freshSave(); save.checkpoint = { ...newRun(), completed: 14, wave: 14 };
+  const game = new Game(save, 41); assert.equal(game.resumeCheckpoint(), true);
+  const [boss] = game.enemies;
+  boss.entering = false; boss.attackClock = 0; boss.x = game.player.x + 60; boss.y = game.player.y;
+  frame(game);
+  assert.equal(boss.boss?.pending, 'dash');
 });

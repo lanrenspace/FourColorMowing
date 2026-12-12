@@ -100,6 +100,7 @@ export class FourColorGame extends Component {
       upgrade: (item: PermanentItem) => this.perform(() => this.model.upgrade(item)),
       chapter: (key: ChapterId) => this.perform(() => this.model.chooseChapter(key)),
       equip: (item: BuildItem) => this.perform(() => this.model.equipBuild(item)),
+      upgradeGear: id => this.perform(() => this.model.upgradeGear(id)),
       talent: (id: TalentId) => this.perform(() => this.model.learnTalent(id)),
       resetTalents: () => this.perform(() => this.model.resetTalents()),
       mainColor: (key: ColorKey) => this.perform(() => this.model.chooseMainColor(key)),
